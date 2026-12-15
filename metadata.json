@@ -1,0 +1,6 @@
+{
+  "name": "Pustaka — Digital Public Library & Book Exchange",
+  "description": "One Book. Many Readers. Endless Possibilities. Discover, borrow, donate, and exchange books with readers across India.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,642 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private community member profile stored in Firestore. Contains PII and is strictly restricted to the owner and admins.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "fullName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "mobileNumber": {
+          "type": "string",
+          "maxLength": 20,
+          "pattern": "^$|^(\\+91[\\s-]?)?[6-9][0-9]{9}$"
+        },
+        "city": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "state": {
+          "type": "string",
+          "maxLength": 100
+        },
+        "pincode": {
+          "type": "string",
+          "maxLength": 6,
+          "pattern": "^$|^[1-9][0-9]{5}$"
+        },
+        "profileImage": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "preferredLanguage": {
+          "type": "string",
+          "enum": ["en", "hi", "kn", "ta", "te", "ml", "mr", "bn"]
+        },
+        "contactPreference": {
+          "type": "string",
+          "enum": ["in_app", "email", "phone"]
+        },
+        "role": {
+          "type": "string",
+          "enum": ["user", "admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "uid",
+        "fullName",
+        "email",
+        "mobileNumber",
+        "city",
+        "state",
+        "pincode",
+        "profileImage",
+        "preferredLanguage",
+        "contactPreference",
+        "role",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "AdminRecord": {
+      "title": "AdminRecord",
+      "description": "Trusted administrator directory record used by Firestore security rules for RBAC.",
+      "type": "object",
+      "properties": {
+        "uid": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 200
+        },
+        "grantedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["uid", "email", "grantedBy", "createdAt"]
+    },
+    "Book": {
+      "title": "Book",
+      "description": "Community book listing available for borrowing, donation, or exchange. Excludes private contact details.",
+      "type": "object",
+      "properties": {
+        "bookId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "author": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "description": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000
+        },
+        "category": {
+          "type": "string",
+          "enum": [
+            "Academic Books",
+            "Computer Science & Technology",
+            "Fiction",
+            "Non-Fiction",
+            "Competitive Examinations",
+            "Children's Books",
+            "Literature",
+            "Self-Development"
+          ]
+        },
+        "condition": {
+          "type": "string",
+          "enum": ["New", "Like New", "Good", "Acceptable"]
+        },
+        "coverImageUrl": {
+          "type": "string",
+          "maxLength": 1000
+        },
+        "isbn": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "city": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "state": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "pincode": {
+          "type": "string",
+          "maxLength": 6,
+          "pattern": "^$|^[1-9][0-9]{5}$"
+        },
+        "sharingType": {
+          "type": "string",
+          "enum": ["Free Donation", "Borrowing", "Exchange", "Donation or Borrowing"]
+        },
+        "availabilityStatus": {
+          "type": "string",
+          "enum": ["Available", "Reserved", "Borrowed", "Exchanged", "Donated", "Removed"]
+        },
+        "defaultBorrowDays": {
+          "type": "integer"
+        },
+        "isPublic": {
+          "type": "boolean"
+        },
+        "isDemo": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "bookId",
+        "title",
+        "author",
+        "description",
+        "category",
+        "condition",
+        "coverImageUrl",
+        "isbn",
+        "ownerId",
+        "ownerName",
+        "city",
+        "state",
+        "pincode",
+        "sharingType",
+        "availabilityStatus",
+        "defaultBorrowDays",
+        "isPublic",
+        "isDemo",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "BorrowRequest": {
+      "title": "BorrowRequest",
+      "description": "Borrowing or free donation claim request linked to a physical book and two members.",
+      "type": "object",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "requestType": {
+          "type": "string",
+          "enum": ["borrow", "donation"]
+        },
+        "borrowerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "borrowerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "requestStatus": {
+          "type": "string",
+          "enum": ["Pending", "Approved", "Rejected", "Active", "Returned", "Completed", "Cancelled", "Overdue"]
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "handoverDetails": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "borrowDays": {
+          "type": "integer"
+        },
+        "requestDate": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "expectedReturnDate": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "actualReturnDate": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "approvedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "requestId",
+        "bookId",
+        "bookTitle",
+        "requestType",
+        "borrowerId",
+        "borrowerName",
+        "ownerId",
+        "ownerName",
+        "requestStatus",
+        "note",
+        "handoverDetails",
+        "borrowDays",
+        "requestDate",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ExchangeRequest": {
+      "title": "ExchangeRequest",
+      "description": "Book-for-book exchange request between two verified community members.",
+      "type": "object",
+      "properties": {
+        "exchangeId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requestedBookId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requestedBookTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "offeredBookId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "offeredBookTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "requesterId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "requesterName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "ownerId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "ownerName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Pending", "Accepted", "Rejected", "Completed", "Cancelled"]
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "handoverDetails": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "completedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "exchangeId",
+        "requestedBookId",
+        "requestedBookTitle",
+        "offeredBookId",
+        "offeredBookTitle",
+        "requesterId",
+        "requesterName",
+        "ownerId",
+        "ownerName",
+        "status",
+        "note",
+        "handoverDetails",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Notification": {
+      "title": "Notification",
+      "description": "In-app notification delivered to a user regarding borrow, donation, exchange, or moderation events.",
+      "type": "object",
+      "properties": {
+        "notificationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "userId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "actorId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 150
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        },
+        "type": {
+          "type": "string",
+          "enum": [
+            "borrow_request",
+            "borrow_update",
+            "donation_request",
+            "donation_update",
+            "exchange_request",
+            "exchange_update",
+            "system"
+          ]
+        },
+        "relatedId": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "isRead": {
+          "type": "boolean"
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "notificationId",
+        "userId",
+        "actorId",
+        "title",
+        "message",
+        "type",
+        "relatedId",
+        "isRead",
+        "createdAt"
+      ]
+    },
+    "Report": {
+      "title": "Report",
+      "description": "Community report flagging an inappropriate or inaccurate book listing for admin review.",
+      "type": "object",
+      "properties": {
+        "reportId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reportedBy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "reporterName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 120
+        },
+        "bookId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "^[a-zA-Z0-9_\\-]+$"
+        },
+        "bookTitle": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        },
+        "reason": {
+          "type": "string",
+          "minLength": 5,
+          "maxLength": 500
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Open", "Reviewed", "Resolved", "Dismissed"]
+        },
+        "adminNote": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "reportId",
+        "reportedBy",
+        "reporterName",
+        "bookId",
+        "bookTitle",
+        "reason",
+        "status",
+        "adminNote",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CommunityStats": {
+      "title": "CommunityStats",
+      "description": "Public non-PII aggregate community metrics maintained from real user activity.",
+      "type": "object",
+      "properties": {
+        "totalReaders": {
+          "type": "integer"
+        },
+        "totalExchangesCompleted": {
+          "type": "integer"
+        },
+        "totalBorrowsCompleted": {
+          "type": "integer"
+        },
+        "totalDonationsCompleted": {
+          "type": "integer"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "totalReaders",
+        "totalExchangesCompleted",
+        "totalBorrowsCompleted",
+        "totalDonationsCompleted",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{uid}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profiles with PII restricted to owner and admins."
+    },
+    "/admins/{uid}": {
+      "schema": { "$ref": "#/entities/AdminRecord" },
+      "description": "Trusted administrator directory for RBAC verification."
+    },
+    "/books/{bookId}": {
+      "schema": { "$ref": "#/entities/Book" },
+      "description": "Publicly browsable book listings across India."
+    },
+    "/borrowRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/BorrowRequest" },
+      "description": "Borrowing and free donation requests accessible only to involved borrower, book owner, and admins."
+    },
+    "/exchangeRequests/{exchangeId}": {
+      "schema": { "$ref": "#/entities/ExchangeRequest" },
+      "description": "Book-for-book exchange requests accessible only to involved requester, book owner, and admins."
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/Notification" },
+      "description": "Private user notifications accessible only to the recipient and admins."
+    },
+    "/reports/{reportId}": {
+      "schema": { "$ref": "#/entities/Report" },
+      "description": "Book moderation reports accessible only to the reporter and admins."
+    },
+    "/communityStats/{docId}": {
+      "schema": { "$ref": "#/entities/CommunityStats" },
+      "description": "Aggregate public community impact counters at /communityStats/summary."
+    }
+  }
+}

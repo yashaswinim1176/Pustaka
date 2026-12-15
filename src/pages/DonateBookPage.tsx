@@ -1,0 +1,606 @@
+import React, { useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, Image as ImageIcon, Upload } from 'lucide-react';
+import { BookCategory, BookCondition, SharingType } from '../types';
+import {
+  createBookListing,
+  getBookById,
+  updateBookListing,
+} from '../services/bookService';
+import { uploadBookCover, validateCoverImageFile } from '../services/storageService';
+import { extractFriendlyErrorMessage } from '../firebase/errorHandler';
+import {
+  BOOK_CATEGORIES,
+  BOOK_CONDITIONS,
+  INDIAN_STATES_AND_UTS,
+  POPULAR_CITIES_BY_STATE,
+  SHARING_TYPES,
+} from '../utils/indiaLocations';
+import { EDITORIAL_IMAGES } from '../utils/demoBooks';
+import { validateIndianPincode } from '../utils/validation';
+import { useAuth } from '../contexts/AuthContext';
+import { useToast } from '../contexts/ToastContext';
+import { BookCover } from '../components/BookCover';
+
+const ARCHIVAL_PRESETS = [
+  { label: 'Typographic Cloth Cover', url: '' },
+  { label: 'Forest Algorithmic', url: EDITORIAL_IMAGES.coverTech },
+  { label: 'Botanical Blockprint', url: EDITORIAL_IMAGES.coverLiterature },
+  { label: 'Sage Monograph', url: EDITORIAL_IMAGES.coverAcademic },
+];
+
+export function DonateBookPage() {
+  const [searchParams] = useSearchParams();
+  const editBookId = searchParams.get('edit');
+  const navigate = useNavigate();
+  const { user, profile, authReady } = useAuth();
+  const { showToast } = useToast();
+
+  const [title, setTitle] = useState('');
+  const [author, setAuthor] = useState('');
+  const [category, setCategory] = useState<BookCategory>('Academic Books');
+  const [description, setDescription] = useState('');
+  const [condition, setCondition] = useState<BookCondition>('Good');
+  const [coverImageUrl, setCoverImageUrl] = useState('');
+  const [isbn, setIsbn] = useState('');
+  const [stateName, setStateName] = useState(profile?.state || 'Karnataka');
+  const [city, setCity] = useState(profile?.city || '');
+  const [pincode, setPincode] = useState(profile?.pincode || '');
+  const [sharingType, setSharingType] = useState<SharingType>('Borrowing');
+  const [defaultBorrowDays, setDefaultBorrowDays] = useState(14);
+  const [existingStatus, setExistingStatus] = useState<
+    'Available' | 'Reserved' | 'Borrowed' | 'Exchanged' | 'Donated' | 'Removed'
+  >('Available');
+
+  const [uploadingCover, setUploadingCover] = useState(false);
+  const [loadingExisting, setLoadingExisting] = useState(Boolean(editBookId));
+  const [submitting, setSubmitting] = useState(false);
+  const [formError, setFormError] = useState('');
+
+  useEffect(() => {
+    if (!editBookId && profile) {
+      if (profile.state && !city) setStateName(profile.state);
+      if (profile.city && !city) setCity(profile.city);
+      if (profile.pincode && !pincode) setPincode(profile.pincode);
+    }
+  }, [profile, editBookId, city, pincode]);
+
+  useEffect(() => {
+    if (!editBookId) {
+      setLoadingExisting(false);
+      return;
+    }
+    let active = true;
+    async function loadExisting() {
+      setLoadingExisting(true);
+      try {
+        const book = await getBookById(editBookId!);
+        if (!active) return;
+        if (!book) {
+          setFormError('Book listing not found.');
+          return;
+        }
+        if (user && book.ownerId !== user.uid) {
+          setFormError('You can only edit your own book listings.');
+          return;
+        }
+        setTitle(book.title);
+        setAuthor(book.author);
+        setCategory(book.category);
+        setDescription(book.description);
+        setCondition(book.condition);
+        setCoverImageUrl(book.coverImageUrl);
+        setIsbn(book.isbn);
+        setStateName(book.state);
+        setCity(book.city);
+        setPincode(book.pincode);
+        setSharingType(book.sharingType);
+        setDefaultBorrowDays(book.defaultBorrowDays || 14);
+        setExistingStatus(book.availabilityStatus);
+      } catch (err) {
+        if (active) setFormError(extractFriendlyErrorMessage(err));
+      } finally {
+        if (active) setLoadingExisting(false);
+      }
+    }
+    void loadExisting();
+    return () => {
+      active = false;
+    };
+  }, [editBookId, user]);
+
+  const handleCoverUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !user) return;
+    setFormError('');
+
+    const validationErr = validateCoverImageFile(file);
+    if (validationErr) {
+      setFormError(validationErr);
+      return;
+    }
+
+    setUploadingCover(true);
+    try {
+      const url = await uploadBookCover(user.uid, file);
+      setCoverImageUrl(url);
+      showToast('Book cover uploaded to Firebase Storage.', 'success');
+    } catch (err) {
+      setFormError(extractFriendlyErrorMessage(err));
+    } finally {
+      setUploadingCover(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setFormError('');
+
+    if (!user) {
+      navigate('/auth?mode=login');
+      return;
+    }
+    if (!user.emailVerified) {
+      setFormError(
+        'Please verify your email address from your Dashboard before listing a book.'
+      );
+      return;
+    }
+    if (!title.trim()) {
+      setFormError('Please enter the book title.');
+      return;
+    }
+    if (!author.trim()) {
+      setFormError('Please enter the author name.');
+      return;
+    }
+    if (!description.trim() || description.trim().length < 10) {
+      setFormError('Please add a brief description (at least 10 characters).');
+      return;
+    }
+    if (!stateName) {
+      setFormError('Please select a state or union territory.');
+      return;
+    }
+    if (!city.trim()) {
+      setFormError('Please enter your city or district.');
+      return;
+    }
+    const pinErr = validateIndianPincode(pincode);
+    if (pinErr) {
+      setFormError(pinErr);
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      if (editBookId) {
+        await updateBookListing(editBookId, {
+          title,
+          author,
+          description,
+          category,
+          condition,
+          coverImageUrl,
+          isbn,
+          city,
+          state: stateName,
+          pincode,
+          sharingType,
+          availabilityStatus: existingStatus,
+          defaultBorrowDays,
+        });
+        showToast('Book listing updated successfully.', 'success');
+        navigate(`/books/${editBookId}`);
+      } else {
+        const newBookId = await createBookListing({
+          title,
+          author,
+          description,
+          category,
+          condition,
+          coverImageUrl,
+          isbn,
+          ownerId: user.uid,
+          ownerName: profile?.fullName || user.displayName || 'Community Reader',
+          city,
+          state: stateName,
+          pincode,
+          sharingType,
+          defaultBorrowDays,
+          isDemo: false,
+        });
+        showToast('Your book is now live in the Pustaka library!', 'success');
+        navigate(`/books/${newBookId}`);
+      }
+    } catch (err) {
+      setFormError(extractFriendlyErrorMessage(err));
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  if (!authReady || loadingExisting) {
+    return (
+      <section className="mx-auto max-w-4xl px-4 sm:px-6 py-16 text-center text-sm text-[#777D76]">
+        Loading form...
+      </section>
+    );
+  }
+
+  if (!user) {
+    return (
+      <section className="mx-auto max-w-4xl px-4 sm:px-6 py-16">
+        <div className="rounded-[18px] border border-[#E8E7DF] bg-white p-8 sm:p-12 text-center">
+          <h1 className="font-editorial text-3xl font-semibold text-[#252B26]">
+            Share a Book with Your Community
+          </h1>
+          <p className="mt-3 text-sm sm:text-base text-[#777D76] max-w-md mx-auto leading-relaxed">
+            Sign in or create a free Pustaka account to donate, lend, or exchange books with
+            readers across India.
+          </p>
+          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <Link
+              to="/auth?mode=register"
+              className="rounded-[12px] bg-[#244C3A] px-6 py-3 text-sm font-medium text-white hover:bg-[#1B3A2C]"
+            >
+              Get Started Free
+            </Link>
+            <Link
+              to="/auth?mode=login"
+              className="rounded-[12px] border border-[#244C3A] px-6 py-3 text-sm font-medium text-[#244C3A] hover:bg-[#F7F4EB]"
+            >
+              Sign In
+            </Link>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  const suggestedCities = POPULAR_CITIES_BY_STATE[stateName] || [];
+
+  return (
+    <section className="mx-auto max-w-6xl px-4 sm:px-6 py-10 lg:py-14">
+      <div className="pb-8 border-b border-[#E8E7DF]">
+        {editBookId && (
+          <Link
+            to={`/books/${editBookId}`}
+            className="inline-flex items-center gap-1.5 text-sm text-[#777D76] hover:text-[#244C3A] mb-3"
+          >
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            Back to Book Details
+          </Link>
+        )}
+        <p className="text-xs font-medium tracking-widest uppercase text-[#6F9277]">
+          {editBookId ? 'Update Listing' : 'Pass Knowledge Forward'}
+        </p>
+        <h1 className="mt-2 font-editorial text-3xl sm:text-4xl font-semibold text-[#252B26]">
+          {editBookId ? 'Edit Your Book Listing' : 'Donate or Share a Book'}
+        </h1>
+        <p className="mt-2 text-sm text-[#777D76] max-w-2xl">
+          Fill in the book details below. Your phone number and street address are never shown
+          publicly—only your city and state appear on the listing.
+        </p>
+      </div>
+
+      <div className="mt-8 grid grid-cols-1 lg:grid-cols-12 gap-10 items-start">
+        <form
+          onSubmit={handleSubmit}
+          noValidate
+          className="lg:col-span-8 bg-white rounded-[18px] border border-[#E8E7DF] p-6 sm:p-8 space-y-6"
+        >
+          {formError && (
+            <div
+              role="alert"
+              className="rounded-[12px] border border-[#E2B5B0] bg-[#FDF5F4] px-4 py-3 text-sm text-[#8F2F25]"
+            >
+              {formError}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
+            <div className="sm:col-span-2">
+              <label htmlFor="book-title" className="block text-sm font-medium text-[#252B26] mb-1.5">
+                Book Title <span className="text-[#B4463B]">*</span>
+              </label>
+              <input
+                id="book-title"
+                type="text"
+                required
+                maxLength={200}
+                value={title}
+                onChange={(e) => setTitle(e.target.value)}
+                placeholder="e.g., Concepts of Physics — Volume 1"
+                className="w-full rounded-[12px] border border-[#E8E7DF] px-4 py-3 text-sm text-[#252B26] focus:border-[#244C3A] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="book-author" className="block text-sm font-medium text-[#252B26] mb-1.5">
+                Author <span className="text-[#B4463B]">*</span>
+              </label>
+              <input
+                id="book-author"
+                type="text"
+                required
+                maxLength={150}
+                value={author}
+                onChange={(e) => setAuthor(e.target.value)}
+                placeholder="e.g., H. C. Verma"
+                className="w-full rounded-[12px] border border-[#E8E7DF] px-4 py-3 text-sm text-[#252B26] focus:border-[#244C3A] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="book-isbn" className="block text-sm font-medium text-[#252B26] mb-1.5">
+                ISBN <span className="text-xs text-[#777D76]">(Optional)</span>
+              </label>
+              <input
+                id="book-isbn"
+                type="text"
+                maxLength={32}
+                value={isbn}
+                onChange={(e) => setIsbn(e.target.value)}
+                placeholder="e.g., 978-8177091878"
+                className="w-full rounded-[12px] border border-[#E8E7DF] px-4 py-3 text-sm text-[#252B26] focus:border-[#244C3A] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="book-category" className="block text-sm font-medium text-[#252B26] mb-1.5">
+                Category <span className="text-[#B4463B]">*</span>
+              </label>
+              <select
+                id="book-category"
+                value={category}
+                onChange={(e) => setCategory(e.target.value as BookCategory)}
+                className="w-full rounded-[12px] border border-[#E8E7DF] bg-white px-3.5 py-3 text-sm text-[#252B26] focus:border-[#244C3A] focus:outline-none"
+              >
+                {BOOK_CATEGORIES.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div>
+              <label htmlFor="book-condition" className="block text-sm font-medium text-[#252B26] mb-1.5">
+                Book Condition <span className="text-[#B4463B]">*</span>
+              </label>
+              <select
+                id="book-condition"
+                value={condition}
+                onChange={(e) => setCondition(e.target.value as BookCondition)}
+                className="w-full rounded-[12px] border border-[#E8E7DF] bg-white px-3.5 py-3 text-sm text-[#252B26] focus:border-[#244C3A] focus:outline-none"
+              >
+                {BOOK_CONDITIONS.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="book-description"
+                className="block text-sm font-medium text-[#252B26] mb-1.5"
+              >
+                Description <span className="text-[#B4463B]">*</span>
+              </label>
+              <textarea
+                id="book-description"
+                rows={4}
+                required
+                maxLength={2000}
+                value={description}
+                onChange={(e) => setDescription(e.target.value)}
+                placeholder="Briefly describe the edition, topics covered, and who would find this book helpful."
+                className="w-full rounded-[12px] border border-[#E8E7DF] px-4 py-3 text-sm text-[#252B26] focus:border-[#244C3A] focus:outline-none"
+              />
+            </div>
+
+            <div>
+              <label htmlFor="book-sharing" className="block text-sm font-medium text-[#252B26] mb-1.5">
+                Sharing Type <span className="text-[#B4463B]">*</span>
+              </label>
+              <select
+                id="book-sharing"
+                value={sharingType}
+                onChange={(e) => setSharingType(e.target.value as SharingType)}
+                className="w-full rounded-[12px] border border-[#E8E7DF] bg-white px-3.5 py-3 text-sm text-[#252B26] focus:border-[#244C3A] focus:outline-none"
+              >
+                {SHARING_TYPES.map((t) => (
+                  <option key={t} value={t}>
+                    {t}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {sharingType !== 'Free Donation' && (
+              <div>
+                <label
+                  htmlFor="book-borrow-days"
+                  className="block text-sm font-medium text-[#252B26] mb-1.5"
+                >
+                  Suggested Borrow Period (days)
+                </label>
+                <select
+                  id="book-borrow-days"
+                  value={defaultBorrowDays}
+                  onChange={(e) => setDefaultBorrowDays(Number(e.target.value))}
+                  className="w-full rounded-[12px] border border-[#E8E7DF] bg-white px-3.5 py-3 text-sm text-[#252B26] focus:border-[#244C3A] focus:outline-none"
+                >
+                  <option value={7}>7 days</option>
+                  <option value={14}>14 days</option>
+                  <option value={21}>21 days</option>
+                  <option value={30}>30 days</option>
+                  <option value={45}>45 days</option>
+                  <option value={60}>60 days</option>
+                </select>
+              </div>
+            )}
+          </div>
+
+          {/* Location Fields */}
+          <div className="pt-4 border-t border-[#E8E7DF]">
+            <h2 className="font-sans text-sm font-semibold text-[#252B26] mb-4">
+              General Handover Location (India)
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <div>
+                <label htmlFor="book-state" className="block text-sm font-medium text-[#252B26] mb-1.5">
+                  State / UT <span className="text-[#B4463B]">*</span>
+                </label>
+                <select
+                  id="book-state"
+                  value={stateName}
+                  onChange={(e) => setStateName(e.target.value)}
+                  className="w-full rounded-[12px] border border-[#E8E7DF] bg-white px-3.5 py-3 text-sm text-[#252B26] focus:border-[#244C3A] focus:outline-none"
+                >
+                  {INDIAN_STATES_AND_UTS.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="book-city" className="block text-sm font-medium text-[#252B26] mb-1.5">
+                  City / District <span className="text-[#B4463B]">*</span>
+                </label>
+                <input
+                  id="book-city"
+                  type="text"
+                  required
+                  list="donate-city-suggestions"
+                  value={city}
+                  onChange={(e) => setCity(e.target.value)}
+                  placeholder="e.g., Mysuru"
+                  className="w-full rounded-[12px] border border-[#E8E7DF] px-4 py-3 text-sm text-[#252B26] focus:border-[#244C3A] focus:outline-none"
+                />
+                <datalist id="donate-city-suggestions">
+                  {suggestedCities.map((c) => (
+                    <option key={c} value={c} />
+                  ))}
+                </datalist>
+              </div>
+
+              <div>
+                <label htmlFor="book-pincode" className="block text-sm font-medium text-[#252B26] mb-1.5">
+                  PIN Code <span className="text-xs text-[#777D76]">(Optional)</span>
+                </label>
+                <input
+                  id="book-pincode"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={pincode}
+                  onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="e.g., 560001"
+                  className="w-full rounded-[12px] border border-[#E8E7DF] px-4 py-3 text-sm text-[#252B26] focus:border-[#244C3A] focus:outline-none"
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Cover Upload & Presets */}
+          <div className="pt-4 border-t border-[#E8E7DF] space-y-4">
+            <h2 className="font-sans text-sm font-semibold text-[#252B26]">Book Cover Image</h2>
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-[12px] border border-[#244C3A] px-4 py-2.5 text-sm font-medium text-[#244C3A] hover:bg-[#F7F4EB] transition-colors">
+                <Upload className="h-4 w-4" aria-hidden="true" />
+                {uploadingCover ? 'Uploading...' : 'Upload Book Cover'}
+                <input
+                  type="file"
+                  accept="image/jpeg,image/png,image/webp"
+                  onChange={handleCoverUpload}
+                  disabled={uploadingCover}
+                  className="sr-only"
+                />
+              </label>
+              <span className="text-xs text-[#777D76]">JPG, PNG, or WebP · max 2 MB</span>
+            </div>
+
+            <div>
+              <p className="text-xs text-[#777D76] mb-2">
+                Or select an archival cover style:
+              </p>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+                {ARCHIVAL_PRESETS.map((preset) => (
+                  <button
+                    key={preset.label}
+                    type="button"
+                    onClick={() => setCoverImageUrl(preset.url)}
+                    className={`rounded-[10px] border px-3 py-2 text-xs font-medium text-left transition-colors ${
+                      coverImageUrl === preset.url
+                        ? 'border-[#244C3A] bg-[#F7F4EB] text-[#244C3A]'
+                        : 'border-[#E8E7DF] text-[#777D76] hover:text-[#252B26]'
+                    }`}
+                  >
+                    <ImageIcon className="h-3.5 w-3.5 mb-1 inline-block mr-1.5" aria-hidden="true" />
+                    {preset.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+
+          <div className="pt-4 flex flex-wrap items-center justify-end gap-3 border-t border-[#E8E7DF]">
+            <Link
+              to={editBookId ? `/books/${editBookId}` : '/explore'}
+              className="rounded-[12px] border border-[#E8E7DF] px-5 py-3 text-sm font-medium text-[#252B26] hover:bg-[#F7F4EB] transition-colors"
+            >
+              Cancel
+            </Link>
+            <button
+              type="submit"
+              disabled={submitting || uploadingCover}
+              className="rounded-[12px] bg-[#244C3A] px-6 py-3 text-sm font-medium text-white hover:bg-[#1B3A2C] transition-colors disabled:opacity-50"
+            >
+              {submitting
+                ? 'Saving...'
+                : editBookId
+                  ? 'Save Changes'
+                  : 'List My Book'}
+            </button>
+          </div>
+        </form>
+
+        {/* Live Card Preview */}
+        <aside className="lg:col-span-4 lg:sticky lg:top-24">
+          <div className="rounded-[18px] border border-[#E8E7DF] bg-white p-5">
+            <p className="text-xs font-medium tracking-widest uppercase text-[#6F9277] mb-4">
+              Live Shelf Preview
+            </p>
+            <BookCover
+              title={title || 'Your Book Title'}
+              author={author || 'Author Name'}
+              category={category}
+              coverImageUrl={coverImageUrl}
+            />
+            <div className="mt-4">
+              <p className="text-xs text-[#777D76]">
+                {category} · {condition}
+              </p>
+              <p className="mt-1 font-editorial text-lg font-semibold text-[#252B26] line-clamp-2">
+                {title || 'Your Book Title'}
+              </p>
+              <p className="mt-0.5 text-sm text-[#777D76]">
+                by {author || 'Author Name'}
+              </p>
+              <p className="mt-3 pt-3 border-t border-[#E8E7DF] text-xs text-[#777D76]">
+                {city || 'City'}, {stateName} · {sharingType}
+              </p>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </section>
+  );
+}

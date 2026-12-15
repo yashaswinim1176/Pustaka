@@ -1,0 +1,1375 @@
+import React, { useCallback, useEffect, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import {
+  AlertCircle,
+  Bell,
+  BookOpen,
+  Check,
+  Edit3,
+  Plus,
+  RefreshCw,
+  Trash2,
+} from 'lucide-react';
+import {
+  Book,
+  BorrowRequest,
+  ContactPreference,
+  ExchangeRequest,
+  SupportedLanguage,
+} from '../types';
+import {
+  deleteBookListing,
+  listBooksByOwner,
+  removeDemoBooks,
+  seedDemoBooks,
+} from '../services/bookService';
+import {
+  approveBorrowRequest,
+  cancelBorrowRequest,
+  confirmBookReturn,
+  confirmBorrowHandover,
+  listBorrowerRequests,
+  listOwnerBorrowRequests,
+  markBorrowOverdue,
+  rejectBorrowRequest,
+} from '../services/borrowService';
+import {
+  acceptExchangeRequest,
+  cancelExchangeRequest,
+  completeExchangeRequest,
+  listIncomingExchanges,
+  listOutgoingExchanges,
+  rejectExchangeRequest,
+} from '../services/exchangeService';
+import { deleteNotification, markNotificationRead } from '../services/notificationService';
+import { updateUserProfile } from '../services/userService';
+import { extractFriendlyErrorMessage } from '../firebase/errorHandler';
+import {
+  formatDateIN,
+  INDIAN_STATES_AND_UTS,
+  POPULAR_CITIES_BY_STATE,
+} from '../utils/indiaLocations';
+import { SUPPORTED_LANGUAGES } from '../utils/i18n';
+import { validateIndianMobile, validateIndianPincode } from '../utils/validation';
+import { useAuth } from '../contexts/AuthContext';
+import { useToast } from '../contexts/ToastContext';
+import { BookCover } from '../components/BookCover';
+import { ConfirmDialog } from '../components/ConfirmDialog';
+
+type DashboardTab = 'books' | 'borrowed' | 'requests' | 'exchanges' | 'notifications' | 'profile';
+
+const VALID_TABS: DashboardTab[] = [
+  'books',
+  'borrowed',
+  'requests',
+  'exchanges',
+  'notifications',
+  'profile',
+];
+
+export function UserDashboardPage() {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const navigate = useNavigate();
+  const {
+    user,
+    profile,
+    isAdmin,
+    authReady,
+    notifications,
+    unreadNotificationsCount,
+    resendVerificationEmail,
+    refreshAuthUser,
+    refreshProfile,
+  } = useAuth();
+  const { showToast } = useToast();
+
+  const initialTab = searchParams.get('tab') as DashboardTab | null;
+  const [activeTab, setActiveTab] = useState<DashboardTab>(
+    initialTab && VALID_TABS.includes(initialTab) ? initialTab : 'books'
+  );
+
+  const [myBooks, setMyBooks] = useState<Book[]>([]);
+  const [outgoingBorrows, setOutgoingBorrows] = useState<BorrowRequest[]>([]);
+  const [incomingBorrows, setIncomingBorrows] = useState<BorrowRequest[]>([]);
+  const [outgoingExchanges, setOutgoingExchanges] = useState<ExchangeRequest[]>([]);
+  const [incomingExchanges, setIncomingExchanges] = useState<ExchangeRequest[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [actionBusy, setActionBusy] = useState(false);
+
+  // Dialog states
+  const [bookToDelete, setBookToDelete] = useState<Book | null>(null);
+  const [borrowToApprove, setBorrowToApprove] = useState<BorrowRequest | null>(null);
+  const [approveDays, setApproveDays] = useState(14);
+  const [approveHandoverNote, setApproveHandoverNote] = useState('');
+
+  const [exchangeToAccept, setExchangeToAccept] = useState<ExchangeRequest | null>(null);
+  const [exchangeHandoverNote, setExchangeHandoverNote] = useState('');
+
+  // Profile form state
+  const [profName, setProfName] = useState('');
+  const [profMobile, setProfMobile] = useState('');
+  const [profState, setProfState] = useState('Karnataka');
+  const [profCity, setProfCity] = useState('');
+  const [profPincode, setProfPincode] = useState('');
+  const [profLanguage, setProfLanguage] = useState<SupportedLanguage>('en');
+  const [profContactPref, setProfContactPref] = useState<ContactPreference>('in_app');
+  const [savingProfile, setSavingProfile] = useState(false);
+
+  useEffect(() => {
+    const paramTab = searchParams.get('tab') as DashboardTab | null;
+    if (paramTab && VALID_TABS.includes(paramTab)) {
+      setActiveTab(paramTab);
+    }
+  }, [searchParams]);
+
+  useEffect(() => {
+    if (profile) {
+      setProfName(profile.fullName || '');
+      setProfMobile(profile.mobileNumber || '');
+      setProfState(profile.state || 'Karnataka');
+      setProfCity(profile.city || '');
+      setProfPincode(profile.pincode || '');
+      setProfLanguage(profile.preferredLanguage || 'en');
+      setProfContactPref(profile.contactPreference || 'in_app');
+    } else if (user) {
+      setProfName(user.displayName || '');
+    }
+  }, [profile, user]);
+
+  const loadDashboardData = useCallback(async () => {
+    if (!user?.uid) return;
+    setLoading(true);
+    try {
+      const [books, outB, inB, outE, inE] = await Promise.all([
+        listBooksByOwner(user.uid),
+        listBorrowerRequests(user.uid),
+        listOwnerBorrowRequests(user.uid),
+        listOutgoingExchanges(user.uid),
+        listIncomingExchanges(user.uid),
+      ]);
+      setMyBooks(books);
+      setOutgoingBorrows(outB);
+      setIncomingBorrows(inB);
+      setOutgoingExchanges(outE);
+      setIncomingExchanges(inE);
+    } catch (err) {
+      showToast(extractFriendlyErrorMessage(err), 'error');
+    } finally {
+      setLoading(false);
+    }
+  }, [user?.uid, showToast]);
+
+  useEffect(() => {
+    if (authReady && !user) {
+      navigate('/auth?mode=login', { replace: true });
+      return;
+    }
+    if (authReady && user) {
+      void loadDashboardData();
+    }
+  }, [authReady, user, navigate, loadDashboardData]);
+
+  const switchTab = (tab: DashboardTab) => {
+    setActiveTab(tab);
+    setSearchParams({ tab });
+  };
+
+  if (!authReady || !user) {
+    return (
+      <section className="mx-auto max-w-6xl px-4 sm:px-6 py-16 text-center text-sm text-[#777D76]">
+        Loading your dashboard...
+      </section>
+    );
+  }
+
+  const displayName = profile?.fullName || user.displayName || 'Reader';
+
+  // Summary counts
+  const myListedCount = myBooks.length;
+  const borrowedBooksList = outgoingBorrows.filter(
+    (r) => r.requestType === 'borrow' && ['Approved', 'Active', 'Overdue', 'Returned'].includes(r.requestStatus)
+  );
+  const pendingRequestsCount =
+    incomingBorrows.filter((r) => r.requestStatus === 'Pending').length +
+    outgoingBorrows.filter((r) => r.requestStatus === 'Pending').length +
+    incomingExchanges.filter((e) => e.status === 'Pending').length +
+    outgoingExchanges.filter((e) => e.status === 'Pending').length;
+  const myDonationsCount = myBooks.filter(
+    (b) => b.sharingType === 'Free Donation' || b.availabilityStatus === 'Donated'
+  ).length;
+  const myDemoCount = myBooks.filter((b) => b.isDemo).length;
+
+  const handleDeleteBook = async () => {
+    if (!bookToDelete) return;
+    setActionBusy(true);
+    try {
+      await deleteBookListing(bookToDelete.bookId);
+      setBookToDelete(null);
+      showToast('Book listing removed.', 'success');
+      await loadDashboardData();
+    } catch (err) {
+      showToast(extractFriendlyErrorMessage(err), 'error');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleApproveBorrow = async () => {
+    if (!borrowToApprove) return;
+    setActionBusy(true);
+    try {
+      await approveBorrowRequest(
+        borrowToApprove,
+        user.uid,
+        approveDays,
+        approveHandoverNote
+      );
+      setBorrowToApprove(null);
+      setApproveHandoverNote('');
+      showToast('Request approved and book reserved for handover.', 'success');
+      await loadDashboardData();
+    } catch (err) {
+      showToast(extractFriendlyErrorMessage(err), 'error');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const runBorrowAction = async (fn: () => Promise<void>, successMessage: string) => {
+    setActionBusy(true);
+    try {
+      await fn();
+      showToast(successMessage, 'success');
+      await loadDashboardData();
+    } catch (err) {
+      showToast(extractFriendlyErrorMessage(err), 'error');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleAcceptExchange = async () => {
+    if (!exchangeToAccept) return;
+    setActionBusy(true);
+    try {
+      await acceptExchangeRequest(exchangeToAccept, user.uid, exchangeHandoverNote);
+      setExchangeToAccept(null);
+      setExchangeHandoverNote('');
+      showToast('Exchange accepted! Coordinate your book handover.', 'success');
+      await loadDashboardData();
+    } catch (err) {
+      showToast(extractFriendlyErrorMessage(err), 'error');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleSaveProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const mobileErr = validateIndianMobile(profMobile);
+    if (mobileErr) {
+      showToast(mobileErr, 'error');
+      return;
+    }
+    const pinErr = validateIndianPincode(profPincode);
+    if (pinErr) {
+      showToast(pinErr, 'error');
+      return;
+    }
+    if (!profName.trim()) {
+      showToast('Full name is required.', 'error');
+      return;
+    }
+
+    setSavingProfile(true);
+    try {
+      await updateUserProfile(user.uid, {
+        fullName: profName,
+        mobileNumber: profMobile,
+        state: profState,
+        city: profCity,
+        pincode: profPincode,
+        profileImage: profile?.profileImage || user.photoURL || '',
+        preferredLanguage: profLanguage,
+        contactPreference: profContactPref,
+      });
+      await refreshProfile();
+      showToast('Profile saved.', 'success');
+    } catch (err) {
+      showToast(extractFriendlyErrorMessage(err), 'error');
+    } finally {
+      setSavingProfile(false);
+    }
+  };
+
+  const handleSeedDemo = async () => {
+    setActionBusy(true);
+    try {
+      const count = await seedDemoBooks(user.uid, displayName);
+      showToast(
+        count > 0
+          ? `Seeded ${count} sample books (marked as Sample).`
+          : 'Sample books are already seeded.',
+        'success'
+      );
+      await loadDashboardData();
+    } catch (err) {
+      showToast(extractFriendlyErrorMessage(err), 'error');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const handleClearDemo = async () => {
+    setActionBusy(true);
+    try {
+      const removed = await removeDemoBooks(user.uid, false);
+      showToast(`Removed ${removed} sample books.`, 'info');
+      await loadDashboardData();
+    } catch (err) {
+      showToast(extractFriendlyErrorMessage(err), 'error');
+    } finally {
+      setActionBusy(false);
+    }
+  };
+
+  const suggestedCities = POPULAR_CITIES_BY_STATE[profState] || [];
+
+  return (
+    <section className="mx-auto max-w-6xl px-4 sm:px-6 py-10 lg:py-12">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#E8E7DF]">
+        <div>
+          <p className="text-xs font-medium tracking-widest uppercase text-[#6F9277]">
+            Member Dashboard
+          </p>
+          <h1 className="mt-2 font-editorial text-3xl sm:text-4xl font-semibold text-[#252B26]">
+            Welcome back, {displayName}!
+          </h1>
+          <p className="mt-1 text-sm text-[#777D76]">
+            Manage your books, borrowing requests, exchanges, and community notifications.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          {isAdmin && (
+            <Link
+              to="/admin"
+              className="rounded-[12px] border border-[#244C3A] px-4 py-2.5 text-sm font-medium text-[#244C3A] hover:bg-white transition-colors whitespace-nowrap"
+            >
+              Open Admin Dashboard
+            </Link>
+          )}
+          <Link
+            to="/donate"
+            className="inline-flex items-center gap-2 rounded-[12px] bg-[#244C3A] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#1B3A2C] transition-colors whitespace-nowrap"
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Add a Book
+          </Link>
+        </div>
+      </div>
+
+      {/* Email Verification Prompt for Email/Password accounts */}
+      {!user.emailVerified && (
+        <div className="mt-6 rounded-[14px] border border-[#E8DCC7] bg-[#FDF9F3] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <AlertCircle className="h-5 w-5 text-[#9B6334] shrink-0 mt-0.5" aria-hidden="true" />
+            <div>
+              <p className="text-sm font-semibold text-[#252B26]">Verify your email address</p>
+              <p className="mt-0.5 text-xs text-[#777D76] leading-relaxed">
+                To protect community members, please click the verification link sent to{' '}
+                <strong>{user.email}</strong> before listing, borrowing, or exchanging books.
+              </p>
+            </div>
+          </div>
+          <div className="flex items-center gap-2.5 shrink-0">
+            <button
+              type="button"
+              onClick={async () => {
+                try {
+                  await resendVerificationEmail();
+                  showToast('Verification email resent.', 'success');
+                } catch (err) {
+                  showToast(extractFriendlyErrorMessage(err), 'error');
+                }
+              }}
+              className="rounded-[10px] border border-[#244C3A] px-3.5 py-2 text-xs font-medium text-[#244C3A] hover:bg-white"
+            >
+              Resend Email
+            </button>
+            <button
+              type="button"
+              onClick={async () => {
+                await refreshAuthUser();
+                await loadDashboardData();
+                showToast('Verification status refreshed.', 'info');
+              }}
+              className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#244C3A] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#1B3A2C]"
+            >
+              <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
+              I’ve Verified
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* 4 Summary Cards */}
+      <div className="mt-8 grid grid-cols-2 lg:grid-cols-4 gap-4">
+        {[
+          { label: 'My Listed Books', value: myListedCount, tab: 'books' as DashboardTab },
+          { label: 'Books I Borrowed', value: borrowedBooksList.length, tab: 'borrowed' as DashboardTab },
+          { label: 'Pending Requests', value: pendingRequestsCount, tab: 'requests' as DashboardTab },
+          { label: 'My Donations', value: myDonationsCount, tab: 'books' as DashboardTab },
+        ].map((card) => (
+          <button
+            key={card.label}
+            type="button"
+            onClick={() => switchTab(card.tab)}
+            className="text-left rounded-[16px] border border-[#E8E7DF] bg-white p-5 hover:border-[#6F9277] transition-colors"
+          >
+            <p className="font-editorial text-3xl sm:text-4xl font-semibold text-[#244C3A] tabular-nums">
+              {card.value}
+            </p>
+            <p className="mt-1.5 text-xs sm:text-sm text-[#777D76]">{card.label}</p>
+          </button>
+        ))}
+      </div>
+
+      {/* Tab Bar */}
+      <div className="mt-8 border-b border-[#E8E7DF] overflow-x-auto">
+        <nav aria-label="Dashboard sections" className="flex items-center gap-1 min-w-max">
+          {[
+            { id: 'books', label: `My Books (${myListedCount})` },
+            { id: 'borrowed', label: `Borrowed Books (${borrowedBooksList.length})` },
+            { id: 'requests', label: `My Requests (${incomingBorrows.length + outgoingBorrows.length})` },
+            {
+              id: 'exchanges',
+              label: `Exchanges (${incomingExchanges.length + outgoingExchanges.length})`,
+            },
+            {
+              id: 'notifications',
+              label: `Notifications${unreadNotificationsCount > 0 ? ` (${unreadNotificationsCount})` : ''}`,
+            },
+            { id: 'profile', label: 'Profile' },
+          ].map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => switchTab(tab.id as DashboardTab)}
+              className={`px-4 py-3 text-sm font-medium whitespace-nowrap border-b-2 transition-colors ${
+                activeTab === tab.id
+                  ? 'border-[#244C3A] text-[#244C3A]'
+                  : 'border-transparent text-[#777D76] hover:text-[#252B26]'
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
+        </nav>
+      </div>
+
+      {/* Tab Content */}
+      <div className="mt-8">
+        {loading && activeTab !== 'profile' && activeTab !== 'notifications' ? (
+          <p className="text-sm text-[#777D76] py-12 text-center">Loading your records...</p>
+        ) : null}
+
+        {/* 1. MY BOOKS */}
+        {!loading && activeTab === 'books' && (
+          <div className="space-y-6">
+            {myBooks.length === 0 ? (
+              <div className="rounded-[16px] border border-[#E8E7DF] bg-white px-6 py-14 text-center">
+                <BookOpen className="mx-auto h-8 w-8 text-[#6F9277]" aria-hidden="true" />
+                <h2 className="mt-4 font-editorial text-2xl font-semibold text-[#252B26]">
+                  You haven’t listed any books yet
+                </h2>
+                <p className="mt-2 text-sm text-[#777D76] max-w-md mx-auto">
+                  Share textbooks, novels, or exam guides with readers in your city—or seed sample
+                  books below to explore how Pustaka works.
+                </p>
+                <div className="mt-6 flex flex-wrap justify-center gap-3">
+                  <Link
+                    to="/donate"
+                    className="rounded-[12px] bg-[#244C3A] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#1B3A2C]"
+                  >
+                    List Your First Book
+                  </Link>
+                  <button
+                    type="button"
+                    disabled={actionBusy}
+                    onClick={handleSeedDemo}
+                    className="rounded-[12px] border border-[#244C3A] px-5 py-2.5 text-sm font-medium text-[#244C3A] hover:bg-[#F7F4EB]"
+                  >
+                    Seed 14 Sample Books
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
+                {myBooks.map((book) => (
+                  <div
+                    key={book.bookId}
+                    className="flex gap-4 rounded-[16px] border border-[#E8E7DF] bg-white p-4"
+                  >
+                    <div className="w-24 shrink-0">
+                      <BookCover
+                        title={book.title}
+                        author={book.author}
+                        category={book.category}
+                        coverImageUrl={book.coverImageUrl}
+                        size="sm"
+                      />
+                    </div>
+                    <div className="flex-1 min-w-0 flex flex-col justify-between">
+                      <div>
+                        <p className="text-xs text-[#777D76]">
+                          {book.sharingType} ·{' '}
+                          <span className="font-medium text-[#244C3A]">
+                            {book.availabilityStatus}
+                          </span>
+                          {book.isDemo ? ' · Sample' : ''}
+                        </p>
+                        <Link
+                          to={`/books/${book.bookId}`}
+                          className="mt-1 block font-editorial text-lg font-semibold text-[#252B26] hover:text-[#244C3A] truncate"
+                        >
+                          {book.title}
+                        </Link>
+                        <p className="text-xs text-[#777D76] truncate">
+                          by {book.author} · {book.city}, {book.state}
+                        </p>
+                      </div>
+
+                      <div className="mt-4 flex flex-wrap items-center gap-2">
+                        <Link
+                          to={`/donate?edit=${book.bookId}`}
+                          className="inline-flex items-center gap-1.5 rounded-[10px] border border-[#E8E7DF] px-3 py-1.5 text-xs font-medium text-[#252B26] hover:bg-[#F7F4EB]"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Edit
+                        </Link>
+                        <button
+                          type="button"
+                          onClick={() => setBookToDelete(book)}
+                          className="inline-flex items-center gap-1.5 rounded-[10px] border border-[#E2B5B0] px-3 py-1.5 text-xs font-medium text-[#B4463B] hover:bg-[#FDF5F4]"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                          Remove
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Demo Testing Helper */}
+            <div className="rounded-[14px] border border-[#E8E7DF] bg-[#EFEADF]/60 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div>
+                <p className="text-sm font-semibold text-[#252B26]">Testing & Demo Catalogue</p>
+                <p className="mt-0.5 text-xs text-[#777D76]">
+                  Populate 14 sample books tagged clearly as Sample (excluded from real Community
+                  Impact totals), or remove your seeded samples anytime.
+                </p>
+              </div>
+              <div className="flex items-center gap-2.5 shrink-0">
+                <button
+                  type="button"
+                  disabled={actionBusy}
+                  onClick={handleSeedDemo}
+                  className="rounded-[10px] border border-[#244C3A] bg-white px-3.5 py-2 text-xs font-medium text-[#244C3A] hover:bg-[#F7F4EB] disabled:opacity-50"
+                >
+                  Seed Sample Books
+                </button>
+                {myDemoCount > 0 && (
+                  <button
+                    type="button"
+                    disabled={actionBusy}
+                    onClick={handleClearDemo}
+                    className="rounded-[10px] border border-[#E2B5B0] bg-white px-3.5 py-2 text-xs font-medium text-[#B4463B] hover:bg-[#FDF5F4] disabled:opacity-50"
+                  >
+                    Remove My Samples ({myDemoCount})
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* 2. BORROWED BOOKS */}
+        {!loading && activeTab === 'borrowed' && (
+          <div>
+            {borrowedBooksList.length === 0 ? (
+              <div className="rounded-[16px] border border-[#E8E7DF] bg-white px-6 py-14 text-center">
+                <p className="font-editorial text-xl font-semibold text-[#252B26]">
+                  No borrowed books right now
+                </p>
+                <p className="mt-1.5 text-sm text-[#777D76]">
+                  Once a book owner approves your borrow request, it will appear here with your
+                  return date.
+                </p>
+                <Link
+                  to="/explore"
+                  className="mt-5 inline-flex rounded-[12px] bg-[#244C3A] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#1B3A2C]"
+                >
+                  Explore Available Books
+                </Link>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                {borrowedBooksList.map((req) => (
+                  <div
+                    key={req.requestId}
+                    className="rounded-[16px] border border-[#E8E7DF] bg-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                  >
+                    <div>
+                      <p className="text-xs text-[#777D76]">
+                        Status:{' '}
+                        <span
+                          className={`font-semibold ${
+                            req.requestStatus === 'Overdue'
+                              ? 'text-[#B4463B]'
+                              : req.requestStatus === 'Returned'
+                                ? 'text-[#6F9277]'
+                                : 'text-[#244C3A]'
+                          }`}
+                        >
+                          {req.requestStatus}
+                        </span>
+                        {' · '}Owner: {req.ownerName}
+                      </p>
+                      <Link
+                        to={`/books/${req.bookId}`}
+                        className="mt-1 block font-editorial text-xl font-semibold text-[#252B26] hover:text-[#244C3A]"
+                      >
+                        {req.bookTitle}
+                      </Link>
+                      <p className="mt-1 text-xs text-[#777D76] tabular-nums">
+                        Expected return: {formatDateIN(req.expectedReturnDate?.toDate())}
+                        {req.actualReturnDate
+                          ? ` · Returned: ${formatDateIN(req.actualReturnDate.toDate())}`
+                          : ''}
+                      </p>
+                      {req.handoverDetails && (
+                        <p className="mt-2 text-xs text-[#252B26] bg-[#F7F4EB] rounded-[10px] px-3 py-2">
+                          Handover note: {req.handoverDetails}
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 3. MY REQUESTS (INCOMING & OUTGOING BORROW / DONATION) */}
+        {!loading && activeTab === 'requests' && (
+          <div className="space-y-10">
+            {/* Incoming Requests on My Books */}
+            <div>
+              <h2 className="font-editorial text-2xl font-semibold text-[#252B26]">
+                Incoming Requests for Your Books ({incomingBorrows.length})
+              </h2>
+              {incomingBorrows.length === 0 ? (
+                <p className="mt-3 text-sm text-[#777D76]">
+                  No incoming borrow or donation requests yet.
+                </p>
+              ) : (
+                <div className="mt-4 space-y-4">
+                  {incomingBorrows.map((req) => (
+                    <div
+                      key={req.requestId}
+                      className="rounded-[16px] border border-[#E8E7DF] bg-white p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                    >
+                      <div className="space-y-1">
+                        <p className="text-xs text-[#777D76]">
+                          {req.requestType === 'donation' ? 'Free Donation Claim' : 'Borrow Request'}
+                          {' · '}
+                          <span className="font-semibold text-[#244C3A]">{req.requestStatus}</span>
+                          {' · '}Requested {formatDateIN(req.requestDate?.toDate())}
+                        </p>
+                        <Link
+                          to={`/books/${req.bookId}`}
+                          className="font-editorial text-lg font-semibold text-[#252B26] hover:text-[#244C3A]"
+                        >
+                          {req.bookTitle}
+                        </Link>
+                        <p className="text-sm text-[#777D76]">
+                          From: <span className="text-[#252B26] font-medium">{req.borrowerName}</span>
+                          {req.requestType === 'borrow' ? ` · ${req.borrowDays} days` : ''}
+                        </p>
+                        {req.note && (
+                          <p className="text-xs text-[#252B26] bg-[#F7F4EB] rounded-[10px] px-3 py-2 mt-2">
+                            Reader note: “{req.note}”
+                          </p>
+                        )}
+                        {req.expectedReturnDate && (
+                          <p className="text-xs text-[#777D76] tabular-nums">
+                            Due back: {formatDateIN(req.expectedReturnDate.toDate())}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {req.requestStatus === 'Pending' && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={actionBusy}
+                              onClick={() => {
+                                setBorrowToApprove(req);
+                                setApproveDays(req.borrowDays || 14);
+                                setApproveHandoverNote('');
+                              }}
+                              className="rounded-[10px] bg-[#244C3A] px-4 py-2 text-xs font-medium text-white hover:bg-[#1B3A2C] disabled:opacity-50"
+                            >
+                              Approve
+                            </button>
+                            <button
+                              type="button"
+                              disabled={actionBusy}
+                              onClick={() =>
+                                runBorrowAction(
+                                  () => rejectBorrowRequest(req, user.uid),
+                                  'Request declined.'
+                                )
+                              }
+                              className="rounded-[10px] border border-[#E2B5B0] px-4 py-2 text-xs font-medium text-[#B4463B] hover:bg-[#FDF5F4] disabled:opacity-50"
+                            >
+                              Reject
+                            </button>
+                          </>
+                        )}
+
+                        {req.requestStatus === 'Approved' && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={actionBusy}
+                              onClick={() =>
+                                runBorrowAction(
+                                  () => confirmBorrowHandover(req, user.uid),
+                                  req.requestType === 'donation'
+                                    ? 'Donation handover completed!'
+                                    : 'Handover confirmed! Borrowing is now active.'
+                                )
+                              }
+                              className="rounded-[10px] bg-[#244C3A] px-4 py-2 text-xs font-medium text-white hover:bg-[#1B3A2C] disabled:opacity-50"
+                            >
+                              {req.requestType === 'donation'
+                                ? 'Confirm Donation Handover'
+                                : 'Confirm Handover (Start Borrow)'}
+                            </button>
+                            <button
+                              type="button"
+                              disabled={actionBusy}
+                              onClick={() =>
+                                runBorrowAction(
+                                  () => cancelBorrowRequest(req, user.uid),
+                                  'Approval cancelled and book returned to Available.'
+                                )
+                              }
+                              className="rounded-[10px] border border-[#E8E7DF] px-3.5 py-2 text-xs font-medium text-[#777D76] hover:text-[#252B26]"
+                            >
+                              Cancel
+                            </button>
+                          </>
+                        )}
+
+                        {(req.requestStatus === 'Active' || req.requestStatus === 'Overdue') && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={actionBusy}
+                              onClick={() =>
+                                runBorrowAction(
+                                  () => confirmBookReturn(req, user.uid),
+                                  'Book return confirmed! Listing is available again.'
+                                )
+                              }
+                              className="rounded-[10px] bg-[#244C3A] px-4 py-2 text-xs font-medium text-white hover:bg-[#1B3A2C] disabled:opacity-50"
+                            >
+                              Confirm Book Returned
+                            </button>
+                            {req.requestStatus === 'Active' && (
+                              <button
+                                type="button"
+                                disabled={actionBusy}
+                                onClick={() =>
+                                  runBorrowAction(
+                                    () => markBorrowOverdue(req, user.uid),
+                                    'Marked as overdue and reminder sent to borrower.'
+                                  )
+                                }
+                                className="rounded-[10px] border border-[#E2B5B0] px-3.5 py-2 text-xs font-medium text-[#B4463B] hover:bg-[#FDF5F4]"
+                              >
+                                Mark Overdue
+                              </button>
+                            )}
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {/* Outgoing Requests I Sent */}
+            <div className="pt-6 border-t border-[#E8E7DF]">
+              <h2 className="font-editorial text-2xl font-semibold text-[#252B26]">
+                Requests You Sent ({outgoingBorrows.length})
+              </h2>
+              {outgoingBorrows.length === 0 ? (
+                <p className="mt-3 text-sm text-[#777D76]">
+                  You haven’t requested any books yet.
+                </p>
+              ) : (
+                <div className="mt-4 space-y-4">
+                  {outgoingBorrows.map((req) => (
+                    <div
+                      key={req.requestId}
+                      className="rounded-[16px] border border-[#E8E7DF] bg-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                    >
+                      <div>
+                        <p className="text-xs text-[#777D76]">
+                          {req.requestType === 'donation' ? 'Donation Claim' : 'Borrow Request'} ·{' '}
+                          <span className="font-semibold text-[#244C3A]">{req.requestStatus}</span>
+                          {' · '}Owner: {req.ownerName}
+                        </p>
+                        <Link
+                          to={`/books/${req.bookId}`}
+                          className="mt-1 block font-editorial text-lg font-semibold text-[#252B26] hover:text-[#244C3A]"
+                        >
+                          {req.bookTitle}
+                        </Link>
+                        {req.handoverDetails && (
+                          <p className="mt-2 text-xs text-[#252B26] bg-[#F7F4EB] rounded-[10px] px-3 py-2">
+                            Owner note: {req.handoverDetails}
+                          </p>
+                        )}
+                      </div>
+
+                      {req.requestStatus === 'Pending' && (
+                        <button
+                          type="button"
+                          disabled={actionBusy}
+                          onClick={() =>
+                            runBorrowAction(
+                              () => cancelBorrowRequest(req, user.uid),
+                              'Request cancelled.'
+                            )
+                          }
+                          className="rounded-[10px] border border-[#E2B5B0] px-4 py-2 text-xs font-medium text-[#B4463B] hover:bg-[#FDF5F4] shrink-0"
+                        >
+                          Cancel Request
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* 4. EXCHANGE REQUESTS */}
+        {!loading && activeTab === 'exchanges' && (
+          <div className="space-y-10">
+            <div>
+              <h2 className="font-editorial text-2xl font-semibold text-[#252B26]">
+                Incoming Exchange Proposals ({incomingExchanges.length})
+              </h2>
+              {incomingExchanges.length === 0 ? (
+                <p className="mt-3 text-sm text-[#777D76]">
+                  No incoming book exchange proposals yet.
+                </p>
+              ) : (
+                <div className="mt-4 space-y-4">
+                  {incomingExchanges.map((ex) => (
+                    <div
+                      key={ex.exchangeId}
+                      className="rounded-[16px] border border-[#E8E7DF] bg-white p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                    >
+                      <div className="space-y-1">
+                        <p className="text-xs text-[#777D76]">
+                          Status: <span className="font-semibold text-[#244C3A]">{ex.status}</span>
+                          {' · '}From {ex.requesterName} · {formatDateIN(ex.createdAt?.toDate())}
+                        </p>
+                        <p className="font-editorial text-lg font-semibold text-[#252B26]">
+                          Their “{ex.offeredBookTitle}” ↔ Your “{ex.requestedBookTitle}”
+                        </p>
+                        {ex.note && (
+                          <p className="text-xs text-[#252B26] bg-[#F7F4EB] rounded-[10px] px-3 py-2 mt-1">
+                            Note: “{ex.note}”
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
+                        {ex.status === 'Pending' && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={actionBusy}
+                              onClick={() => {
+                                setExchangeToAccept(ex);
+                                setExchangeHandoverNote('');
+                              }}
+                              className="rounded-[10px] bg-[#244C3A] px-4 py-2 text-xs font-medium text-white hover:bg-[#1B3A2C]"
+                            >
+                              Accept Exchange
+                            </button>
+                            <button
+                              type="button"
+                              disabled={actionBusy}
+                              onClick={() =>
+                                runBorrowAction(
+                                  () => rejectExchangeRequest(ex, user.uid),
+                                  'Exchange proposal declined.'
+                                )
+                              }
+                              className="rounded-[10px] border border-[#E2B5B0] px-4 py-2 text-xs font-medium text-[#B4463B] hover:bg-[#FDF5F4]"
+                            >
+                              Reject
+                            </button>
+                          </>
+                        )}
+                        {ex.status === 'Accepted' && (
+                          <>
+                            <button
+                              type="button"
+                              disabled={actionBusy}
+                              onClick={() =>
+                                runBorrowAction(
+                                  () => completeExchangeRequest(ex, user.uid),
+                                  'Exchange marked as completed!'
+                                )
+                              }
+                              className="rounded-[10px] bg-[#244C3A] px-4 py-2 text-xs font-medium text-white hover:bg-[#1B3A2C]"
+                            >
+                              Confirm Handover Completed
+                            </button>
+                            <button
+                              type="button"
+                              disabled={actionBusy}
+                              onClick={() =>
+                                runBorrowAction(
+                                  () => cancelExchangeRequest(ex, user.uid),
+                                  'Exchange cancelled.'
+                                )
+                              }
+                              className="rounded-[10px] border border-[#E8E7DF] px-3.5 py-2 text-xs font-medium text-[#777D76]"
+                            >
+                              Cancel
+                            </button>
+                          </>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            <div className="pt-6 border-t border-[#E8E7DF]">
+              <h2 className="font-editorial text-2xl font-semibold text-[#252B26]">
+                Outgoing Exchange Proposals ({outgoingExchanges.length})
+              </h2>
+              {outgoingExchanges.length === 0 ? (
+                <p className="mt-3 text-sm text-[#777D76]">
+                  You haven’t proposed any book exchanges yet.
+                </p>
+              ) : (
+                <div className="mt-4 space-y-4">
+                  {outgoingExchanges.map((ex) => (
+                    <div
+                      key={ex.exchangeId}
+                      className="rounded-[16px] border border-[#E8E7DF] bg-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                    >
+                      <div>
+                        <p className="text-xs text-[#777D76]">
+                          Status: <span className="font-semibold text-[#244C3A]">{ex.status}</span>
+                          {' · '}Owner: {ex.ownerName}
+                        </p>
+                        <p className="mt-1 font-editorial text-lg font-semibold text-[#252B26]">
+                          You offered “{ex.offeredBookTitle}” for “{ex.requestedBookTitle}”
+                        </p>
+                        {ex.handoverDetails && (
+                          <p className="mt-2 text-xs text-[#252B26] bg-[#F7F4EB] rounded-[10px] px-3 py-2">
+                            Handover note: {ex.handoverDetails}
+                          </p>
+                        )}
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        {ex.status === 'Pending' && (
+                          <button
+                            type="button"
+                            disabled={actionBusy}
+                            onClick={() =>
+                              runBorrowAction(
+                                () => cancelExchangeRequest(ex, user.uid),
+                                'Exchange proposal cancelled.'
+                              )
+                            }
+                            className="rounded-[10px] border border-[#E2B5B0] px-4 py-2 text-xs font-medium text-[#B4463B]"
+                          >
+                            Cancel
+                          </button>
+                        )}
+                        {ex.status === 'Accepted' && (
+                          <button
+                            type="button"
+                            disabled={actionBusy}
+                            onClick={() =>
+                              runBorrowAction(
+                                () => completeExchangeRequest(ex, user.uid),
+                                'Exchange completed!'
+                              )
+                            }
+                            className="rounded-[10px] bg-[#244C3A] px-4 py-2 text-xs font-medium text-white hover:bg-[#1B3A2C]"
+                          >
+                            Confirm Handover Completed
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          </div>
+        )}
+
+        {/* 5. NOTIFICATIONS */}
+        {activeTab === 'notifications' && (
+          <div>
+            {notifications.length === 0 ? (
+              <div className="rounded-[16px] border border-[#E8E7DF] bg-white px-6 py-14 text-center">
+                <Bell className="mx-auto h-7 w-7 text-[#6F9277]" aria-hidden="true" />
+                <p className="mt-3 font-editorial text-xl font-semibold text-[#252B26]">
+                  You’re all caught up
+                </p>
+                <p className="mt-1 text-sm text-[#777D76]">
+                  Borrow requests, approvals, handover confirmations, and exchange updates appear
+                  here.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {notifications.map((n) => (
+                  <div
+                    key={n.notificationId}
+                    className={`rounded-[14px] border p-4 flex items-start justify-between gap-4 ${
+                      n.isRead
+                        ? 'bg-white border-[#E8E7DF]'
+                        : 'bg-[#F2F7F3] border-[#BFD2C3]'
+                    }`}
+                  >
+                    <div>
+                      <p className="text-sm font-semibold text-[#252B26]">{n.title}</p>
+                      <p className="mt-1 text-sm text-[#777D76]">{n.message}</p>
+                      <p className="mt-1.5 text-xs text-[#777D76]">
+                        {formatDateIN(n.createdAt?.toDate())}
+                      </p>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      {!n.isRead && (
+                        <button
+                          type="button"
+                          onClick={async () => {
+                            try {
+                              await markNotificationRead(n.notificationId);
+                            } catch (err) {
+                              showToast(extractFriendlyErrorMessage(err), 'error');
+                            }
+                          }}
+                          className="inline-flex items-center gap-1 rounded-[10px] border border-[#244C3A] bg-white px-3 py-1.5 text-xs font-medium text-[#244C3A]"
+                        >
+                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                          Mark read
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        aria-label="Delete notification"
+                        onClick={async () => {
+                          try {
+                            await deleteNotification(n.notificationId);
+                          } catch (err) {
+                            showToast(extractFriendlyErrorMessage(err), 'error');
+                          }
+                        }}
+                        className="p-2 text-[#777D76] hover:text-[#B4463B]"
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* 6. PROFILE */}
+        {activeTab === 'profile' && (
+          <form
+            onSubmit={handleSaveProfile}
+            className="max-w-2xl rounded-[18px] border border-[#E8E7DF] bg-white p-6 sm:p-8 space-y-5"
+          >
+            <div>
+              <h2 className="font-editorial text-2xl font-semibold text-[#252B26]">
+                Profile & Preferences
+              </h2>
+              <p className="mt-1 text-xs text-[#777D76]">
+                Your email, mobile number, and PIN code are stored privately and never shown on
+                public listings.
+              </p>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="sm:col-span-2">
+                <label htmlFor="prof-name" className="block text-sm font-medium text-[#252B26] mb-1.5">
+                  Full Name
+                </label>
+                <input
+                  id="prof-name"
+                  type="text"
+                  required
+                  value={profName}
+                  onChange={(e) => setProfName(e.target.value)}
+                  className="w-full rounded-[12px] border border-[#E8E7DF] px-4 py-2.5 text-sm text-[#252B26]"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="prof-email" className="block text-sm font-medium text-[#252B26] mb-1.5">
+                  Email Address
+                </label>
+                <input
+                  id="prof-email"
+                  type="email"
+                  disabled
+                  value={user.email || ''}
+                  className="w-full rounded-[12px] border border-[#E8E7DF] bg-[#F7F4EB] px-4 py-2.5 text-sm text-[#777D76]"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="prof-mobile" className="block text-sm font-medium text-[#252B26] mb-1.5">
+                  Mobile Number (India)
+                </label>
+                <input
+                  id="prof-mobile"
+                  type="tel"
+                  value={profMobile}
+                  onChange={(e) => setProfMobile(e.target.value)}
+                  placeholder="+91 9876543210"
+                  className="w-full rounded-[12px] border border-[#E8E7DF] px-4 py-2.5 text-sm text-[#252B26]"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="prof-state" className="block text-sm font-medium text-[#252B26] mb-1.5">
+                  State / UT
+                </label>
+                <select
+                  id="prof-state"
+                  value={profState}
+                  onChange={(e) => setProfState(e.target.value)}
+                  className="w-full rounded-[12px] border border-[#E8E7DF] bg-white px-3.5 py-2.5 text-sm text-[#252B26]"
+                >
+                  {INDIAN_STATES_AND_UTS.map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label htmlFor="prof-city" className="block text-sm font-medium text-[#252B26] mb-1.5">
+                  City / District
+                </label>
+                <input
+                  id="prof-city"
+                  type="text"
+                  list="prof-city-suggestions"
+                  value={profCity}
+                  onChange={(e) => setProfCity(e.target.value)}
+                  placeholder="e.g., Bengaluru"
+                  className="w-full rounded-[12px] border border-[#E8E7DF] px-4 py-2.5 text-sm text-[#252B26]"
+                />
+                <datalist id="prof-city-suggestions">
+                  {suggestedCities.map((c) => (
+                    <option key={c} value={c} />
+                  ))}
+                </datalist>
+              </div>
+
+              <div>
+                <label htmlFor="prof-pincode" className="block text-sm font-medium text-[#252B26] mb-1.5">
+                  PIN Code
+                </label>
+                <input
+                  id="prof-pincode"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={6}
+                  value={profPincode}
+                  onChange={(e) => setProfPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                  placeholder="560001"
+                  className="w-full rounded-[12px] border border-[#E8E7DF] px-4 py-2.5 text-sm text-[#252B26]"
+                />
+              </div>
+
+              <div>
+                <label htmlFor="prof-contact" className="block text-sm font-medium text-[#252B26] mb-1.5">
+                  Handover Contact Preference
+                </label>
+                <select
+                  id="prof-contact"
+                  value={profContactPref}
+                  onChange={(e) => setProfContactPref(e.target.value as ContactPreference)}
+                  className="w-full rounded-[12px] border border-[#E8E7DF] bg-white px-3.5 py-2.5 text-sm text-[#252B26]"
+                >
+                  <option value="in_app">In-app notes only</option>
+                  <option value="email">Email (shared privately on approval)</option>
+                  <option value="phone">Phone (shared privately on approval)</option>
+                </select>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label htmlFor="prof-lang" className="block text-sm font-medium text-[#252B26] mb-1.5">
+                  Preferred Language
+                </label>
+                <select
+                  id="prof-lang"
+                  value={profLanguage}
+                  onChange={(e) => setProfLanguage(e.target.value as SupportedLanguage)}
+                  className="w-full rounded-[12px] border border-[#E8E7DF] bg-white px-3.5 py-2.5 text-sm text-[#252B26]"
+                >
+                  {SUPPORTED_LANGUAGES.map((lang) => (
+                    <option key={lang.code} value={lang.code}>
+                      {lang.label} ({lang.nativeLabel})
+                      {lang.status === 'planned' ? ' — upcoming translation' : ''}
+                    </option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <div className="pt-2 flex justify-end">
+              <button
+                type="submit"
+                disabled={savingProfile || !user.emailVerified}
+                className="rounded-[12px] bg-[#244C3A] px-6 py-2.5 text-sm font-medium text-white hover:bg-[#1B3A2C] disabled:opacity-50"
+              >
+                {savingProfile ? 'Saving...' : 'Save Profile'}
+              </button>
+            </div>
+          </form>
+        )}
+      </div>
+
+      {/* Delete Book Confirmation */}
+      <ConfirmDialog
+        open={bookToDelete !== null}
+        title="Remove book listing?"
+        description={`Are you sure you want to remove "${bookToDelete?.title}" from the Pustaka catalogue?`}
+        confirmLabel="Remove Book"
+        destructive
+        busy={actionBusy}
+        onConfirm={handleDeleteBook}
+        onClose={() => setBookToDelete(null)}
+      />
+
+      {/* Approve Borrow / Donation Dialog */}
+      <ConfirmDialog
+        open={borrowToApprove !== null}
+        title={
+          borrowToApprove?.requestType === 'donation'
+            ? 'Approve Free Donation'
+            : 'Approve Borrow Request'
+        }
+        description={`Approving reserves "${borrowToApprove?.bookTitle}" exclusively for ${borrowToApprove?.borrowerName} so no other reader can double-book this copy.`}
+        confirmLabel="Approve & Reserve Book"
+        busy={actionBusy}
+        onConfirm={handleApproveBorrow}
+        onClose={() => setBorrowToApprove(null)}
+      >
+        <div className="space-y-4">
+          {borrowToApprove?.requestType === 'borrow' && (
+            <div>
+              <label
+                htmlFor="approve-days"
+                className="block text-sm font-medium text-[#252B26] mb-1.5"
+              >
+                Borrowing Duration (days)
+              </label>
+              <input
+                id="approve-days"
+                type="number"
+                min={7}
+                max={90}
+                value={approveDays}
+                onChange={(e) => setApproveDays(Number(e.target.value))}
+                className="w-full rounded-[10px] border border-[#E8E7DF] px-3.5 py-2 text-sm text-[#252B26]"
+              />
+            </div>
+          )}
+          <div>
+            <label
+              htmlFor="approve-handover"
+              className="block text-sm font-medium text-[#252B26] mb-1.5"
+            >
+              Safe Handover Instructions <span className="text-xs text-[#777D76]">(Shared only with requester)</span>
+            </label>
+            <textarea
+              id="approve-handover"
+              rows={3}
+              maxLength={450}
+              value={approveHandoverNote}
+              onChange={(e) => setApproveHandoverNote(e.target.value)}
+              placeholder="e.g., Let's meet at the Central Library main gate on Sunday at 11 AM."
+              className="w-full rounded-[10px] border border-[#E8E7DF] px-3.5 py-2 text-sm text-[#252B26]"
+            />
+          </div>
+        </div>
+      </ConfirmDialog>
+
+      {/* Accept Exchange Dialog */}
+      <ConfirmDialog
+        open={exchangeToAccept !== null}
+        title="Accept Book Exchange"
+        description={`Accept "${exchangeToAccept?.offeredBookTitle}" from ${exchangeToAccept?.requesterName} in exchange for "${exchangeToAccept?.requestedBookTitle}".`}
+        confirmLabel="Accept Exchange"
+        busy={actionBusy}
+        onConfirm={handleAcceptExchange}
+        onClose={() => setExchangeToAccept(null)}
+      >
+        <div>
+          <label
+            htmlFor="accept-ex-note"
+            className="block text-sm font-medium text-[#252B26] mb-1.5"
+          >
+            Handover Arrangement Note
+          </label>
+          <textarea
+            id="accept-ex-note"
+            rows={3}
+            maxLength={450}
+            value={exchangeHandoverNote}
+            onChange={(e) => setExchangeHandoverNote(e.target.value)}
+            placeholder="Suggest a convenient public location and time to swap books."
+            className="w-full rounded-[10px] border border-[#E8E7DF] px-3.5 py-2 text-sm text-[#252B26]"
+          />
+        </div>
+      </ConfirmDialog>
+    </section>
+  );
+}
