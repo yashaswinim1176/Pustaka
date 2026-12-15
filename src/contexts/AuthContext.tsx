@@ -1,12 +1,14 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
+  getRedirectResult,
   onAuthStateChanged,
   reload,
   sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
+  signInWithRedirect,
   signOut,
   updateProfile,
   User,
@@ -50,6 +52,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [isAdmin, setIsAdmin] = useState(false);
   const [authReady, setAuthReady] = useState(!isFirebaseConfigured);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [, setAuthRevision] = useState(0);
   const inFlightHydrationRef = useRef<Map<string, Promise<void>>>(new Map());
 
   const hydrateUserData = useCallback(async (firebaseUser: User | null) => {
@@ -118,6 +121,16 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
 
+    void getRedirectResult(auth)
+      .then((res) => {
+        if (res?.user) {
+          return hydrateUserData(res.user);
+        }
+      })
+      .catch((err) => {
+        console.error('Google redirect sign-in error:', err);
+      });
+
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
       setUser(firebaseUser);
       await hydrateUserData(firebaseUser);
@@ -147,8 +160,17 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!isFirebaseConfigured || !auth) {
       throw new Error('Firebase is not configured.');
     }
-    const result = await signInWithPopup(auth, googleProvider);
-    await hydrateUserData(result.user);
+    try {
+      const result = await signInWithPopup(auth, googleProvider);
+      await hydrateUserData(result.user);
+    } catch (error) {
+      const code = (error as { code?: string })?.code;
+      if (code === 'auth/popup-blocked') {
+        await signInWithRedirect(auth, googleProvider);
+        return;
+      }
+      throw error;
+    }
   }, [hydrateUserData]);
 
   const loginWithEmail = useCallback(
@@ -208,7 +230,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!auth?.currentUser) return;
     await reload(auth.currentUser);
     await auth.currentUser.getIdToken(true);
-    setUser({ ...auth.currentUser } as User);
+    setUser(auth.currentUser);
+    setAuthRevision((v) => v + 1);
     await hydrateUserData(auth.currentUser);
   }, [hydrateUserData]);
 

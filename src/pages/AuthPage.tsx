@@ -5,7 +5,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { INDIAN_STATES_AND_UTS, POPULAR_CITIES_BY_STATE } from '../utils/indiaLocations';
 import { validateIndianMobile } from '../utils/validation';
-import { isFirebaseConfigured } from '../firebase/config';
+import { auth, isFirebaseConfigured } from '../firebase/config';
 
 type AuthMode = 'login' | 'register' | 'reset';
 
@@ -24,6 +24,16 @@ function mapFirebaseAuthError(error: unknown): string {
       return 'Please enter a valid email address.';
     case 'auth/popup-closed-by-user':
       return 'Sign-in window was closed before completing.';
+    case 'auth/cancelled-popup-request':
+      return 'Another sign-in window is already open. Please finish or close it and try again.';
+    case 'auth/popup-blocked':
+      return 'Your browser blocked the Google sign-in popup. Redirecting to Google Sign-In...';
+    case 'auth/unauthorized-domain':
+      return 'This domain is not yet authorized in Firebase Authentication (Settings → Authorized domains).';
+    case 'auth/account-exists-with-different-credential':
+      return 'An account already exists with this email using another sign-in method.';
+    case 'auth/network-request-failed':
+      return 'Network error while contacting Firebase. Please check your internet connection and try again.';
     case 'auth/operation-not-allowed':
       return 'Email/Password sign-in is not yet enabled in Firebase Console (Authentication → Sign-in method → Email/Password). You can sign in immediately with Google below, or enable Email/Password in your Firebase project.';
     case 'auth/too-many-requests':
@@ -85,8 +95,10 @@ export function AuthPage() {
     setSubmitting(true);
     try {
       await signInWithGoogle();
-      showToast('Welcome to Pustaka!', 'success');
-      navigate('/dashboard', { replace: true });
+      if (auth?.currentUser) {
+        showToast('Welcome to Pustaka!', 'success');
+        navigate('/dashboard', { replace: true });
+      }
     } catch (err) {
       setErrorMessage(mapFirebaseAuthError(err));
     } finally {
@@ -197,19 +209,19 @@ export function AuthPage() {
 
   return (
     <section className="mx-auto max-w-6xl px-4 sm:px-6 py-12 lg:py-16">
-      <div className="mx-auto max-w-lg bg-white rounded-[18px] border border-[#E8E7DF] p-6 sm:p-10">
+      <div className="mx-auto max-w-lg bg-[#16120D]/72 backdrop-blur-md rounded-[18px] border border-[#E8DCC7]/22 p-6 sm:p-10 shadow-2xl shadow-black/35">
         <div className="text-center">
-          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-[#F7F4EB] text-[#244C3A]">
+          <div className="mx-auto flex h-11 w-11 items-center justify-center rounded-full bg-[#D99A63]/15 border border-[#D99A63]/45 text-[#D99A63]">
             <BookOpen className="h-5 w-5" aria-hidden="true" />
           </div>
-          <h1 className="mt-4 font-editorial text-3xl font-semibold text-[#252B26]">
+          <h1 className="mt-4 font-editorial text-3xl font-semibold text-[#F7F4EB]">
             {mode === 'login'
               ? 'Welcome back to Pustaka'
               : mode === 'register'
                 ? 'Join the Pustaka Community'
                 : 'Reset your password'}
           </h1>
-          <p className="mt-2 text-sm text-[#777D76]">
+          <p className="mt-2 text-sm text-[#E8DCC7]/80">
             {mode === 'login'
               ? 'Sign in to borrow, donate, and exchange books with readers near you.'
               : mode === 'register'
@@ -220,14 +232,14 @@ export function AuthPage() {
 
         {/* Mode Switcher */}
         {mode !== 'reset' && (
-          <div className="mt-7 grid grid-cols-2 rounded-[12px] bg-[#F7F4EB] p-1 border border-[#E8E7DF]">
+          <div className="mt-7 grid grid-cols-2 rounded-[12px] bg-[#120E0A]/75 p-1 border border-[#E8DCC7]/18">
             <button
               type="button"
               onClick={() => switchMode('login')}
-              className={`rounded-[10px] py-2.5 text-sm font-medium transition-colors ${
+              className={`rounded-[10px] py-2.5 text-sm font-semibold transition-colors ${
                 mode === 'login'
-                  ? 'bg-white text-[#244C3A] shadow-xs'
-                  : 'text-[#777D76] hover:text-[#252B26]'
+                  ? 'bg-[#D99A63] text-[#16120D] shadow-xs'
+                  : 'text-[#E8DCC7]/75 hover:text-[#F7F4EB]'
               }`}
             >
               Sign In
@@ -235,10 +247,10 @@ export function AuthPage() {
             <button
               type="button"
               onClick={() => switchMode('register')}
-              className={`rounded-[10px] py-2.5 text-sm font-medium transition-colors ${
+              className={`rounded-[10px] py-2.5 text-sm font-semibold transition-colors ${
                 mode === 'register'
-                  ? 'bg-white text-[#244C3A] shadow-xs'
-                  : 'text-[#777D76] hover:text-[#252B26]'
+                  ? 'bg-[#D99A63] text-[#16120D] shadow-xs'
+                  : 'text-[#E8DCC7]/75 hover:text-[#F7F4EB]'
               }`}
             >
               Create Account
@@ -253,7 +265,7 @@ export function AuthPage() {
               type="button"
               onClick={handleGoogleSignIn}
               disabled={submitting || !isFirebaseConfigured}
-              className="w-full inline-flex items-center justify-center gap-3 rounded-[12px] border border-[#E8E7DF] bg-white px-4 py-3 text-sm font-medium text-[#252B26] hover:bg-[#F7F4EB] transition-colors disabled:opacity-50"
+              className="w-full inline-flex items-center justify-center gap-3 rounded-[12px] border border-[#E8DCC7]/25 bg-[#120E0A]/65 px-4 py-3 text-sm font-medium text-[#F7F4EB] hover:bg-white/10 transition-colors disabled:opacity-50"
             >
               <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
                 <path
@@ -277,9 +289,9 @@ export function AuthPage() {
             </button>
 
             <div className="my-6 flex items-center gap-3">
-              <div className="h-px flex-1 bg-[#E8E7DF]" />
-              <span className="text-xs text-[#777D76]">or use email and password</span>
-              <div className="h-px flex-1 bg-[#E8E7DF]" />
+              <div className="h-px flex-1 bg-[#E8DCC7]/18" />
+              <span className="text-xs text-[#E8DCC7]/65">or use email and password</span>
+              <div className="h-px flex-1 bg-[#E8DCC7]/18" />
             </div>
           </div>
         )}
@@ -287,7 +299,7 @@ export function AuthPage() {
         {errorMessage && (
           <div
             role="alert"
-            className="mb-5 rounded-[12px] border border-[#E2B5B0] bg-[#FDF5F4] px-4 py-3 text-sm text-[#8F2F25] leading-relaxed"
+            className="mb-5 rounded-[12px] border border-[#F29B92]/40 bg-[#4A1C18]/75 px-4 py-3 text-sm text-[#FDE8E6] leading-relaxed"
           >
             {errorMessage}
           </div>
@@ -296,7 +308,7 @@ export function AuthPage() {
         {infoMessage && (
           <div
             role="status"
-            className="mb-5 rounded-[12px] border border-[#BFD2C3] bg-[#F2F7F3] px-4 py-3 text-sm text-[#244C3A] leading-relaxed"
+            className="mb-5 rounded-[12px] border border-[#A7C9B0]/40 bg-[#1B3A2C]/75 px-4 py-3 text-sm text-[#E9F5EC] leading-relaxed"
           >
             {infoMessage}
           </div>
@@ -305,8 +317,8 @@ export function AuthPage() {
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           {mode === 'register' && (
             <div>
-              <label htmlFor="auth-name" className="block text-sm font-medium text-[#252B26] mb-1.5">
-                Full Name <span className="text-[#B4463B]">*</span>
+              <label htmlFor="auth-name" className="block text-sm font-medium text-[#F7F4EB] mb-1.5">
+                Full Name <span className="text-[#F29B92]">*</span>
               </label>
               <input
                 id="auth-name"
@@ -316,14 +328,14 @@ export function AuthPage() {
                 value={fullName}
                 onChange={(e) => setFullName(e.target.value)}
                 placeholder="e.g., Ananya Kulkarni"
-                className="w-full rounded-[12px] border border-[#E8E7DF] bg-white px-4 py-3 text-sm text-[#252B26] placeholder:text-[#777D76]/70 focus:border-[#244C3A] focus:outline-none"
+                className="w-full rounded-[12px] border border-[#E8DCC7]/22 bg-[#120E0A]/75 px-4 py-3 text-sm text-[#F7F4EB] placeholder:text-[#E8DCC7]/45 focus:border-[#A7C9B0] focus:outline-none"
               />
             </div>
           )}
 
           <div>
-            <label htmlFor="auth-email" className="block text-sm font-medium text-[#252B26] mb-1.5">
-              Email Address <span className="text-[#B4463B]">*</span>
+            <label htmlFor="auth-email" className="block text-sm font-medium text-[#F7F4EB] mb-1.5">
+              Email Address <span className="text-[#F29B92]">*</span>
             </label>
             <input
               id="auth-email"
@@ -333,21 +345,21 @@ export function AuthPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               placeholder="reader@example.com"
-              className="w-full rounded-[12px] border border-[#E8E7DF] bg-white px-4 py-3 text-sm text-[#252B26] placeholder:text-[#777D76]/70 focus:border-[#244C3A] focus:outline-none"
+              className="w-full rounded-[12px] border border-[#E8DCC7]/22 bg-[#120E0A]/75 px-4 py-3 text-sm text-[#F7F4EB] placeholder:text-[#E8DCC7]/45 focus:border-[#A7C9B0] focus:outline-none"
             />
           </div>
 
           {mode !== 'reset' && (
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label htmlFor="auth-password" className="block text-sm font-medium text-[#252B26]">
-                  Password <span className="text-[#B4463B]">*</span>
+                <label htmlFor="auth-password" className="block text-sm font-medium text-[#F7F4EB]">
+                  Password <span className="text-[#F29B92]">*</span>
                 </label>
                 {mode === 'login' && (
                   <button
                     type="button"
                     onClick={() => switchMode('reset')}
-                    className="text-xs font-medium text-[#244C3A] hover:underline"
+                    className="text-xs font-medium text-[#D99A63] hover:underline"
                   >
                     Forgot Password?
                   </button>
@@ -362,13 +374,13 @@ export function AuthPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="At least 6 characters"
-                  className="w-full rounded-[12px] border border-[#E8E7DF] bg-white pl-4 pr-11 py-3 text-sm text-[#252B26] placeholder:text-[#777D76]/70 focus:border-[#244C3A] focus:outline-none"
+                  className="w-full rounded-[12px] border border-[#E8DCC7]/22 bg-[#120E0A]/75 pl-4 pr-11 py-3 text-sm text-[#F7F4EB] placeholder:text-[#E8DCC7]/45 focus:border-[#A7C9B0] focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
                   aria-label={showPassword ? 'Hide password' : 'Show password'}
-                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-2 text-[#777D76] hover:text-[#252B26]"
+                  className="absolute right-2.5 top-1/2 -translate-y-1/2 p-2 text-[#E8DCC7]/70 hover:text-[#F7F4EB]"
                 >
                   {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                 </button>
@@ -381,9 +393,9 @@ export function AuthPage() {
               <div>
                 <label
                   htmlFor="auth-confirm-password"
-                  className="block text-sm font-medium text-[#252B26] mb-1.5"
+                  className="block text-sm font-medium text-[#F7F4EB] mb-1.5"
                 >
-                  Confirm Password <span className="text-[#B4463B]">*</span>
+                  Confirm Password <span className="text-[#F29B92]">*</span>
                 </label>
                 <div className="relative">
                   <input
@@ -394,13 +406,13 @@ export function AuthPage() {
                     value={confirmPassword}
                     onChange={(e) => setConfirmPassword(e.target.value)}
                     placeholder="Re-enter your password"
-                    className="w-full rounded-[12px] border border-[#E8E7DF] bg-white pl-4 pr-11 py-3 text-sm text-[#252B26] placeholder:text-[#777D76]/70 focus:border-[#244C3A] focus:outline-none"
+                    className="w-full rounded-[12px] border border-[#E8DCC7]/22 bg-[#120E0A]/75 pl-4 pr-11 py-3 text-sm text-[#F7F4EB] placeholder:text-[#E8DCC7]/45 focus:border-[#A7C9B0] focus:outline-none"
                   />
                   <button
                     type="button"
                     onClick={() => setShowConfirmPassword((v) => !v)}
                     aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
-                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-2 text-[#777D76] hover:text-[#252B26]"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 p-2 text-[#E8DCC7]/70 hover:text-[#F7F4EB]"
                   >
                     {showConfirmPassword ? (
                       <EyeOff className="h-4 w-4" />
@@ -414,9 +426,9 @@ export function AuthPage() {
               <div>
                 <label
                   htmlFor="auth-mobile"
-                  className="block text-sm font-medium text-[#252B26] mb-1.5"
+                  className="block text-sm font-medium text-[#F7F4EB] mb-1.5"
                 >
-                  Indian Mobile Number <span className="text-xs text-[#777D76]">(Optional, kept private)</span>
+                  Indian Mobile Number <span className="text-xs text-[#E8DCC7]/65">(Optional, kept private)</span>
                 </label>
                 <input
                   id="auth-mobile"
@@ -425,7 +437,7 @@ export function AuthPage() {
                   value={mobileNumber}
                   onChange={(e) => setMobileNumber(e.target.value)}
                   placeholder="+91 9876543210"
-                  className="w-full rounded-[12px] border border-[#E8E7DF] bg-white px-4 py-3 text-sm text-[#252B26] placeholder:text-[#777D76]/70 focus:border-[#244C3A] focus:outline-none"
+                  className="w-full rounded-[12px] border border-[#E8DCC7]/22 bg-[#120E0A]/75 px-4 py-3 text-sm text-[#F7F4EB] placeholder:text-[#E8DCC7]/45 focus:border-[#A7C9B0] focus:outline-none"
                 />
               </div>
 
@@ -433,15 +445,15 @@ export function AuthPage() {
                 <div>
                   <label
                     htmlFor="auth-state"
-                    className="block text-sm font-medium text-[#252B26] mb-1.5"
+                    className="block text-sm font-medium text-[#F7F4EB] mb-1.5"
                   >
-                    State / UT <span className="text-[#B4463B]">*</span>
+                    State / UT <span className="text-[#F29B92]">*</span>
                   </label>
                   <select
                     id="auth-state"
                     value={stateName}
                     onChange={(e) => setStateName(e.target.value)}
-                    className="w-full rounded-[12px] border border-[#E8E7DF] bg-white px-3.5 py-3 text-sm text-[#252B26] focus:border-[#244C3A] focus:outline-none"
+                    className="w-full rounded-[12px] border border-[#E8DCC7]/22 bg-[#120E0A]/75 px-3.5 py-3 text-sm text-[#F7F4EB] focus:border-[#A7C9B0] focus:outline-none [color-scheme:dark]"
                   >
                     {INDIAN_STATES_AND_UTS.map((s) => (
                       <option key={s} value={s}>
@@ -454,9 +466,9 @@ export function AuthPage() {
                 <div>
                   <label
                     htmlFor="auth-city"
-                    className="block text-sm font-medium text-[#252B26] mb-1.5"
+                    className="block text-sm font-medium text-[#F7F4EB] mb-1.5"
                   >
-                    City / District <span className="text-[#B4463B]">*</span>
+                    City / District <span className="text-[#F29B92]">*</span>
                   </label>
                   <input
                     id="auth-city"
@@ -466,7 +478,7 @@ export function AuthPage() {
                     value={city}
                     onChange={(e) => setCity(e.target.value)}
                     placeholder="e.g., Bengaluru"
-                    className="w-full rounded-[12px] border border-[#E8E7DF] bg-white px-4 py-3 text-sm text-[#252B26] placeholder:text-[#777D76]/70 focus:border-[#244C3A] focus:outline-none"
+                    className="w-full rounded-[12px] border border-[#E8DCC7]/22 bg-[#120E0A]/75 px-4 py-3 text-sm text-[#F7F4EB] placeholder:text-[#E8DCC7]/45 focus:border-[#A7C9B0] focus:outline-none"
                   />
                   <datalist id="auth-city-suggestions">
                     {suggestedCities.map((c) => (
@@ -481,7 +493,7 @@ export function AuthPage() {
           <button
             type="submit"
             disabled={submitting || !isFirebaseConfigured}
-            className="w-full mt-2 inline-flex items-center justify-center gap-2 rounded-[12px] bg-[#244C3A] px-5 py-3.5 text-sm font-medium text-white hover:bg-[#1B3A2C] transition-colors disabled:opacity-50"
+            className="w-full mt-2 inline-flex items-center justify-center gap-2 rounded-[12px] bg-[#D99A63] border border-[#F7F4EB]/25 px-5 py-3.5 text-sm font-semibold text-[#16120D] hover:bg-[#E6AE7B] transition-colors disabled:opacity-50"
           >
             {mode === 'reset' && <Mail className="h-4 w-4" aria-hidden="true" />}
             {submitting
@@ -499,7 +511,7 @@ export function AuthPage() {
             <button
               type="button"
               onClick={() => switchMode('login')}
-              className="text-sm font-medium text-[#244C3A] hover:underline"
+              className="text-sm font-medium text-[#D99A63] hover:underline"
             >
               Back to Sign In
             </button>

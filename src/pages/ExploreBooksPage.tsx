@@ -13,6 +13,7 @@ import {
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { BookCard } from '../components/BookCard';
+import { ScrollReveal } from '../components/ScrollReveal';
 
 const PAGE_SIZE = 12;
 
@@ -145,15 +146,15 @@ export function ExploreBooksPage() {
 
   return (
     <section className="mx-auto max-w-6xl px-4 sm:px-6 py-10 lg:py-14">
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-8 border-b border-[#E8E7DF]">
+      <ScrollReveal immediate className="flex flex-col md:flex-row md:items-end justify-between gap-4 pb-8 border-b border-[#E8DCC7]/20">
         <div>
-          <p className="text-xs font-medium tracking-widest uppercase text-[#6F9277]">
+          <p className="text-xs font-medium tracking-widest uppercase text-[#D99A63]">
             Community Catalogue
           </p>
-          <h1 className="mt-2 font-editorial text-3xl sm:text-4xl font-semibold text-[#252B26]">
+          <h1 className="mt-2 font-editorial text-3xl sm:text-4xl font-semibold text-[#F7F4EB] drop-shadow-[0_2px_10px_rgba(0,0,0,0.45)]">
             Explore Books
           </h1>
-          <p className="mt-2 text-sm text-[#777D76]">
+          <p className="mt-2 text-sm text-[#E8DCC7]/85">
             Search books available to borrow, claim as a free donation, or exchange across India.
           </p>
         </div>
@@ -161,19 +162,19 @@ export function ExploreBooksPage() {
         <div className="flex flex-wrap items-center gap-3">
           <Link
             to="/donate"
-            className="rounded-[12px] bg-[#244C3A] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#1B3A2C] transition-colors whitespace-nowrap"
+            className="rounded-[12px] bg-[#D99A63] border border-[#F7F4EB]/25 px-5 py-2.5 text-sm font-semibold text-[#16120D] hover:bg-[#E6AE7B] transition-colors whitespace-nowrap"
           >
             Share a Book
           </Link>
         </div>
-      </div>
+      </ScrollReveal>
 
       {/* Search & Controls Bar */}
       <div className="mt-6 space-y-4">
         <div className="flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1">
             <Search
-              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-[#777D76]"
+              className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 h-4 w-4 text-[#E8DCC7]/60"
               aria-hidden="true"
             />
             <input
@@ -185,7 +186,7 @@ export function ExploreBooksPage() {
               }}
               aria-label="Search books by title, author, or category"
               placeholder="Search by title, author, category, or city..."
-              className="w-full rounded-[12px] border border-[#E8E7DF] bg-white pl-11 pr-4 py-3 text-sm text-[#252B26] placeholder:text-[#777D76] focus:border-[#244C3A] focus:outline-none"
+              className="w-full rounded-[12px] border border-[#E8DCC7]/20 bg-[#16120D]/68 backdrop-blur-md pl-11 pr-4 py-3 text-sm text-[#F7F4EB] placeholder:text-[#E8DCC7]/50 focus:border-[#A7C9B0] focus:outline-none"
             />
           </div>
 
@@ -194,7 +195,7 @@ export function ExploreBooksPage() {
               aria-label="Sort books"
               value={sortBy}
               onChange={(e) => setSortBy(e.target.value as 'recent' | 'alpha')}
-              className="rounded-[12px] border border-[#E8E7DF] bg-white px-4 py-3 text-sm text-[#252B26] focus:border-[#244C3A] focus:outline-none"
+              className="rounded-[12px] border border-[#E8DCC7]/20 bg-[#16120D]/75 backdrop-blur-md px-4 py-3 text-sm text-[#F7F4EB] focus:border-[#A7C9B0] focus:outline-none [color-scheme:dark]"
             >
               <option value="recent">Recently Added</option>
               <option value="alpha">Alphabetical (A–Z)</option>
@@ -203,7 +204,7 @@ export function ExploreBooksPage() {
             <button
               type="button"
               onClick={() => setShowFiltersMobile((v) => !v)}
-              className="lg:hidden inline-flex items-center gap-2 rounded-[12px] border border-[#E8E7DF] bg-white px-4 py-3 text-sm font-medium text-[#252B26]"
+              className="lg:hidden inline-flex items-center gap-2 rounded-[12px] border border-[#E8DCC7]/20 bg-[#16120D]/68 backdrop-blur-md px-4 py-3 text-sm font-medium text-[#F7F4EB]"
             >
               <SlidersHorizontal className="h-4 w-4" aria-hidden="true" />
               Filters
@@ -215,10 +216,10 @@ export function ExploreBooksPage() {
         <div
           className={`${
             showFiltersMobile ? 'grid' : 'hidden lg:grid'
-          } grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 rounded-[14px] border border-[#E8E7DF] bg-white p-4`}
+          } grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-3 rounded-[14px] border border-[#E8DCC7]/20 bg-[#16120D]/62 backdrop-blur-md p-4`}
         >
           <div>
-            <label htmlFor="filter-category" className="block text-xs text-[#777D76] mb-1">
+            <label htmlFor="filter-category" className="block text-xs text-[#E8DCC7]/75 mb-1">
               Category
             </label>
             <select
@@ -228,7 +229,7 @@ export function ExploreBooksPage() {
                 setCategoryFilter(e.target.value);
                 setVisibleCount(PAGE_SIZE);
               }}
-              className="w-full rounded-[10px] border border-[#E8E7DF] bg-[#F7F4EB]/50 px-3 py-2 text-sm text-[#252B26] focus:border-[#244C3A] focus:outline-none"
+              className="w-full rounded-[10px] border border-[#E8DCC7]/20 bg-[#120E0A]/75 px-3 py-2 text-sm text-[#F7F4EB] focus:border-[#A7C9B0] focus:outline-none [color-scheme:dark]"
             >
               <option value="All">All Categories</option>
               {BOOK_CATEGORIES.map((c) => (
@@ -240,7 +241,7 @@ export function ExploreBooksPage() {
           </div>
 
           <div>
-            <label htmlFor="filter-state" className="block text-xs text-[#777D76] mb-1">
+            <label htmlFor="filter-state" className="block text-xs text-[#E8DCC7]/75 mb-1">
               State / UT
             </label>
             <select
@@ -250,7 +251,7 @@ export function ExploreBooksPage() {
                 setStateFilter(e.target.value);
                 setVisibleCount(PAGE_SIZE);
               }}
-              className="w-full rounded-[10px] border border-[#E8E7DF] bg-[#F7F4EB]/50 px-3 py-2 text-sm text-[#252B26] focus:border-[#244C3A] focus:outline-none"
+              className="w-full rounded-[10px] border border-[#E8DCC7]/20 bg-[#120E0A]/75 px-3 py-2 text-sm text-[#F7F4EB] focus:border-[#A7C9B0] focus:outline-none [color-scheme:dark]"
             >
               <option value="All">All India</option>
               {INDIAN_STATES_AND_UTS.map((s) => (
@@ -262,7 +263,7 @@ export function ExploreBooksPage() {
           </div>
 
           <div>
-            <label htmlFor="filter-city" className="block text-xs text-[#777D76] mb-1">
+            <label htmlFor="filter-city" className="block text-xs text-[#E8DCC7]/75 mb-1">
               City
             </label>
             <input
@@ -274,12 +275,12 @@ export function ExploreBooksPage() {
                 setVisibleCount(PAGE_SIZE);
               }}
               placeholder="Any city"
-              className="w-full rounded-[10px] border border-[#E8E7DF] bg-[#F7F4EB]/50 px-3 py-2 text-sm text-[#252B26] placeholder:text-[#777D76]/70 focus:border-[#244C3A] focus:outline-none"
+              className="w-full rounded-[10px] border border-[#E8DCC7]/20 bg-[#120E0A]/75 px-3 py-2 text-sm text-[#F7F4EB] placeholder:text-[#E8DCC7]/45 focus:border-[#A7C9B0] focus:outline-none"
             />
           </div>
 
           <div>
-            <label htmlFor="filter-condition" className="block text-xs text-[#777D76] mb-1">
+            <label htmlFor="filter-condition" className="block text-xs text-[#E8DCC7]/75 mb-1">
               Condition
             </label>
             <select
@@ -289,7 +290,7 @@ export function ExploreBooksPage() {
                 setConditionFilter(e.target.value);
                 setVisibleCount(PAGE_SIZE);
               }}
-              className="w-full rounded-[10px] border border-[#E8E7DF] bg-[#F7F4EB]/50 px-3 py-2 text-sm text-[#252B26] focus:border-[#244C3A] focus:outline-none"
+              className="w-full rounded-[10px] border border-[#E8DCC7]/20 bg-[#120E0A]/75 px-3 py-2 text-sm text-[#F7F4EB] focus:border-[#A7C9B0] focus:outline-none [color-scheme:dark]"
             >
               <option value="All">Any Condition</option>
               {BOOK_CONDITIONS.map((c) => (
@@ -301,7 +302,7 @@ export function ExploreBooksPage() {
           </div>
 
           <div>
-            <label htmlFor="filter-sharing" className="block text-xs text-[#777D76] mb-1">
+            <label htmlFor="filter-sharing" className="block text-xs text-[#E8DCC7]/75 mb-1">
               Sharing Type
             </label>
             <select
@@ -311,7 +312,7 @@ export function ExploreBooksPage() {
                 setSharingFilter(e.target.value);
                 setVisibleCount(PAGE_SIZE);
               }}
-              className="w-full rounded-[10px] border border-[#E8E7DF] bg-[#F7F4EB]/50 px-3 py-2 text-sm text-[#252B26] focus:border-[#244C3A] focus:outline-none"
+              className="w-full rounded-[10px] border border-[#E8DCC7]/20 bg-[#120E0A]/75 px-3 py-2 text-sm text-[#F7F4EB] focus:border-[#A7C9B0] focus:outline-none [color-scheme:dark]"
             >
               <option value="All">All Types</option>
               {SHARING_TYPES.map((t) => (
@@ -323,7 +324,7 @@ export function ExploreBooksPage() {
           </div>
 
           <div>
-            <label htmlFor="filter-availability" className="block text-xs text-[#777D76] mb-1">
+            <label htmlFor="filter-availability" className="block text-xs text-[#E8DCC7]/75 mb-1">
               Availability
             </label>
             <select
@@ -333,7 +334,7 @@ export function ExploreBooksPage() {
                 setAvailabilityFilter(e.target.value);
                 setVisibleCount(PAGE_SIZE);
               }}
-              className="w-full rounded-[10px] border border-[#E8E7DF] bg-[#F7F4EB]/50 px-3 py-2 text-sm text-[#252B26] focus:border-[#244C3A] focus:outline-none"
+              className="w-full rounded-[10px] border border-[#E8DCC7]/20 bg-[#120E0A]/75 px-3 py-2 text-sm text-[#F7F4EB] focus:border-[#A7C9B0] focus:outline-none [color-scheme:dark]"
             >
               <option value="All">All Statuses</option>
               <option value="Available">Available Now</option>
@@ -346,7 +347,7 @@ export function ExploreBooksPage() {
         </div>
 
         {/* Summary & Reset Row */}
-        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#777D76]">
+        <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[#E8DCC7]/80">
           <p className="tabular-nums">
             Showing {visibleBooks.length} of {filteredBooks.length}{' '}
             {filteredBooks.length === 1 ? 'book' : 'books'}
@@ -356,7 +357,7 @@ export function ExploreBooksPage() {
             <button
               type="button"
               onClick={resetFilters}
-              className="inline-flex items-center gap-1 font-medium text-[#244C3A] hover:underline"
+              className="inline-flex items-center gap-1 font-medium text-[#D99A63] hover:underline"
             >
               <X className="h-3.5 w-3.5" aria-hidden="true" />
               Clear all filters
@@ -369,14 +370,14 @@ export function ExploreBooksPage() {
       {error && (
         <div
           role="alert"
-          className="mt-8 rounded-[14px] border border-[#E2B5B0] bg-[#FDF5F4] p-5 text-sm text-[#8F2F25]"
+          className="mt-8 rounded-[14px] border border-[#F29B92]/40 bg-[#4A1C18]/75 backdrop-blur-md p-5 text-sm text-[#FDE8E6]"
         >
           <p className="font-medium">Could not load catalogue</p>
           <p className="mt-1">{error}</p>
           <button
             type="button"
             onClick={() => void fetchBooks()}
-            className="mt-3 rounded-[10px] border border-[#8F2F25] px-4 py-1.5 text-xs font-medium hover:bg-white transition-colors"
+            className="mt-3 rounded-[10px] border border-[#F29B92]/50 px-4 py-1.5 text-xs font-medium hover:bg-white/10 transition-colors"
           >
             Retry
           </button>
@@ -389,20 +390,22 @@ export function ExploreBooksPage() {
           {[1, 2, 3, 4, 5, 6, 7, 8].map((n) => (
             <div
               key={n}
-              className="rounded-[16px] border border-[#E8E7DF] bg-white p-4 animate-pulse"
+              className="rounded-[16px] border border-[#E8DCC7]/18 bg-[#16120D]/58 backdrop-blur-md p-4 animate-pulse"
             >
-              <div className="aspect-[3/4] rounded-[12px] bg-[#E8DCC7]/60" />
-              <div className="mt-4 h-3 w-24 rounded bg-[#E8E7DF]" />
-              <div className="mt-2 h-5 w-3/4 rounded bg-[#E8E7DF]" />
-              <div className="mt-2 h-3.5 w-1/2 rounded bg-[#E8E7DF]" />
+              <div className="aspect-[3/4] rounded-[12px] bg-[#E8DCC7]/15" />
+              <div className="mt-4 h-3 w-24 rounded bg-[#E8DCC7]/20" />
+              <div className="mt-2 h-5 w-3/4 rounded bg-[#E8DCC7]/20" />
+              <div className="mt-2 h-3.5 w-1/2 rounded bg-[#E8DCC7]/15" />
             </div>
           ))}
         </div>
       ) : visibleBooks.length > 0 ? (
         <>
           <div className="mt-8 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {visibleBooks.map((book) => (
-              <BookCard key={book.bookId} book={book} currentUserId={user?.uid} />
+            {visibleBooks.map((book, idx) => (
+              <ScrollReveal key={book.bookId} delay={Math.min((idx % 4) * 0.05, 0.2)}>
+                <BookCard book={book} currentUserId={user?.uid} />
+              </ScrollReveal>
             ))}
           </div>
 
@@ -411,7 +414,7 @@ export function ExploreBooksPage() {
               <button
                 type="button"
                 onClick={() => setVisibleCount((c) => c + PAGE_SIZE)}
-                className="rounded-[12px] border border-[#244C3A] px-6 py-3 text-sm font-medium text-[#244C3A] hover:bg-[#244C3A] hover:text-white transition-colors"
+                className="rounded-[12px] border border-[#E8DCC7]/55 bg-[#16120D]/55 backdrop-blur-md px-6 py-3 text-sm font-medium text-[#F7F4EB] hover:bg-[#D99A63] hover:text-[#16120D] hover:border-[#D99A63] transition-colors"
               >
                 Load More Books ({filteredBooks.length - visibleCount} remaining)
               </button>
@@ -419,12 +422,12 @@ export function ExploreBooksPage() {
           )}
         </>
       ) : (
-        <div className="mt-10 rounded-[16px] border border-[#E8E7DF] bg-white px-6 py-16 text-center">
-          <BookOpen className="mx-auto h-8 w-8 text-[#6F9277]" aria-hidden="true" />
-          <h2 className="mt-4 font-editorial text-2xl font-semibold text-[#252B26]">
+        <div className="mt-10 rounded-[16px] border border-[#E8DCC7]/20 bg-[#16120D]/62 backdrop-blur-md px-6 py-16 text-center">
+          <BookOpen className="mx-auto h-8 w-8 text-[#D99A63]" aria-hidden="true" />
+          <h2 className="mt-4 font-editorial text-2xl font-semibold text-[#F7F4EB]">
             {hasActiveFilters ? 'No books match your filters' : 'No books listed yet'}
           </h2>
-          <p className="mt-2 text-sm text-[#777D76] max-w-md mx-auto leading-relaxed">
+          <p className="mt-2 text-sm text-[#E8DCC7]/80 max-w-md mx-auto leading-relaxed">
             {hasActiveFilters
               ? 'Try widening your search, clearing a city filter, or browsing all Indian states.'
               : 'Share a book from your own shelf, or seed the 14 realistic sample books into Firestore for testing.'}
@@ -434,7 +437,7 @@ export function ExploreBooksPage() {
               <button
                 type="button"
                 onClick={resetFilters}
-                className="rounded-[12px] bg-[#244C3A] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#1B3A2C] transition-colors"
+                className="rounded-[12px] bg-[#D99A63] border border-[#F7F4EB]/25 px-5 py-2.5 text-sm font-semibold text-[#16120D] hover:bg-[#E6AE7B] transition-colors"
               >
                 Reset Filters
               </button>
@@ -442,7 +445,7 @@ export function ExploreBooksPage() {
               <>
                 <Link
                   to="/donate"
-                  className="rounded-[12px] bg-[#244C3A] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#1B3A2C] transition-colors"
+                  className="rounded-[12px] bg-[#D99A63] border border-[#F7F4EB]/25 px-5 py-2.5 text-sm font-semibold text-[#16120D] hover:bg-[#E6AE7B] transition-colors"
                 >
                   List a Book
                 </Link>
@@ -451,14 +454,14 @@ export function ExploreBooksPage() {
                     type="button"
                     onClick={handleSeedDemo}
                     disabled={seeding}
-                    className="rounded-[12px] border border-[#244C3A] px-5 py-2.5 text-sm font-medium text-[#244C3A] hover:bg-[#F7F4EB] transition-colors disabled:opacity-50"
+                    className="rounded-[12px] border border-[#E8DCC7]/50 bg-[#16120D]/45 px-5 py-2.5 text-sm font-medium text-[#F7F4EB] hover:bg-[#D99A63] hover:text-[#16120D] hover:border-[#D99A63] transition-colors disabled:opacity-50"
                   >
                     {seeding ? 'Seeding Sample Books...' : 'Seed 14 Sample Books'}
                   </button>
                 ) : (
                   <Link
                     to="/auth?mode=login"
-                    className="rounded-[12px] border border-[#244C3A] px-5 py-2.5 text-sm font-medium text-[#244C3A] hover:bg-[#F7F4EB] transition-colors"
+                    className="rounded-[12px] border border-[#E8DCC7]/50 bg-[#16120D]/45 px-5 py-2.5 text-sm font-medium text-[#F7F4EB] hover:bg-[#D99A63] hover:text-[#16120D] hover:border-[#D99A63] transition-colors"
                   >
                     Sign In to Seed Sample Books
                   </Link>

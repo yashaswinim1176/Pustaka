@@ -6,6 +6,7 @@ import {
   BookOpen,
   Check,
   Edit3,
+  Phone,
   Plus,
   RefreshCw,
   Trash2,
@@ -28,10 +29,14 @@ import {
   cancelBorrowRequest,
   confirmBookReturn,
   confirmBorrowHandover,
+  getBorrowerContactPhone,
+  getVisibleBorrowNote,
+  isBorrowOverdueOrUnreturned,
   listBorrowerRequests,
   listOwnerBorrowRequests,
   markBorrowOverdue,
   rejectBorrowRequest,
+  syncBorrowerPhoneToOpenRequests,
 } from '../services/borrowService';
 import {
   acceptExchangeRequest,
@@ -42,7 +47,7 @@ import {
   rejectExchangeRequest,
 } from '../services/exchangeService';
 import { deleteNotification, markNotificationRead } from '../services/notificationService';
-import { updateUserProfile } from '../services/userService';
+import { getUserProfile, updateUserProfile } from '../services/userService';
 import { extractFriendlyErrorMessage } from '../firebase/errorHandler';
 import {
   formatDateIN,
@@ -93,6 +98,7 @@ export function UserDashboardPage() {
   const [incomingBorrows, setIncomingBorrows] = useState<BorrowRequest[]>([]);
   const [outgoingExchanges, setOutgoingExchanges] = useState<ExchangeRequest[]>([]);
   const [incomingExchanges, setIncomingExchanges] = useState<ExchangeRequest[]>([]);
+  const [borrowerPhones, setBorrowerPhones] = useState<Record<string, string>>({});
   const [loading, setLoading] = useState(true);
   const [actionBusy, setActionBusy] = useState(false);
 
@@ -152,6 +158,24 @@ export function UserDashboardPage() {
       setIncomingBorrows(inB);
       setOutgoingExchanges(outE);
       setIncomingExchanges(inE);
+
+      const overdueMissingPhone = inB.filter(
+        (r) => isBorrowOverdueOrUnreturned(r) && !getBorrowerContactPhone(r)
+      );
+      if (overdueMissingPhone.length > 0) {
+        const uniqueIds = [...new Set(overdueMissingPhone.map((r) => r.borrowerId))];
+        const entries = await Promise.all(
+          uniqueIds.map(async (uid) => {
+            try {
+              const p = await getUserProfile(uid);
+              return [uid, p?.mobileNumber || ''] as const;
+            } catch {
+              return [uid, ''] as const;
+            }
+          })
+        );
+        setBorrowerPhones((prev) => ({ ...prev, ...Object.fromEntries(entries) }));
+      }
     } catch (err) {
       showToast(extractFriendlyErrorMessage(err), 'error');
     } finally {
@@ -176,7 +200,7 @@ export function UserDashboardPage() {
 
   if (!authReady || !user) {
     return (
-      <section className="mx-auto max-w-6xl px-4 sm:px-6 py-16 text-center text-sm text-[#777D76]">
+      <section className="mx-auto max-w-6xl px-4 sm:px-6 py-16 text-center text-sm text-[#E8DCC7]/80">
         Loading your dashboard...
       </section>
     );
@@ -294,6 +318,9 @@ export function UserDashboardPage() {
         contactPreference: profContactPref,
       });
       await refreshProfile();
+      if (profMobile.trim()) {
+        void syncBorrowerPhoneToOpenRequests(user.uid, profMobile.trim());
+      }
       showToast('Profile saved.', 'success');
     } catch (err) {
       showToast(extractFriendlyErrorMessage(err), 'error');
@@ -338,15 +365,15 @@ export function UserDashboardPage() {
   return (
     <section className="mx-auto max-w-6xl px-4 sm:px-6 py-10 lg:py-12">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#E8E7DF]">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 pb-6 border-b border-[#E8DCC7]/20">
         <div>
-          <p className="text-xs font-medium tracking-widest uppercase text-[#6F9277]">
+          <p className="text-xs font-medium tracking-widest uppercase text-[#D99A63]">
             Member Dashboard
           </p>
-          <h1 className="mt-2 font-editorial text-3xl sm:text-4xl font-semibold text-[#252B26]">
+          <h1 className="mt-2 font-editorial text-3xl sm:text-4xl font-semibold text-[#F7F4EB] drop-shadow-[0_2px_10px_rgba(0,0,0,0.45)]">
             Welcome back, {displayName}!
           </h1>
-          <p className="mt-1 text-sm text-[#777D76]">
+          <p className="mt-1 text-sm text-[#E8DCC7]/85">
             Manage your books, borrowing requests, exchanges, and community notifications.
           </p>
         </div>
@@ -355,14 +382,14 @@ export function UserDashboardPage() {
           {isAdmin && (
             <Link
               to="/admin"
-              className="rounded-[12px] border border-[#244C3A] px-4 py-2.5 text-sm font-medium text-[#244C3A] hover:bg-white transition-colors whitespace-nowrap"
+              className="rounded-[12px] border border-[#E8DCC7]/50 bg-[#16120D]/55 backdrop-blur-md px-4 py-2.5 text-sm font-medium text-[#F7F4EB] hover:bg-[#D99A63] hover:text-[#16120D] hover:border-[#D99A63] transition-colors whitespace-nowrap"
             >
               Open Admin Dashboard
             </Link>
           )}
           <Link
             to="/donate"
-            className="inline-flex items-center gap-2 rounded-[12px] bg-[#244C3A] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#1B3A2C] transition-colors whitespace-nowrap"
+            className="inline-flex items-center gap-2 rounded-[12px] bg-[#D99A63] border border-[#F7F4EB]/25 px-5 py-2.5 text-sm font-semibold text-[#16120D] hover:bg-[#E6AE7B] transition-colors whitespace-nowrap"
           >
             <Plus className="h-4 w-4" aria-hidden="true" />
             Add a Book
@@ -372,14 +399,14 @@ export function UserDashboardPage() {
 
       {/* Email Verification Prompt for Email/Password accounts */}
       {!user.emailVerified && (
-        <div className="mt-6 rounded-[14px] border border-[#E8DCC7] bg-[#FDF9F3] p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div className="mt-6 rounded-[14px] border border-[#D99A63]/35 bg-[#2B2014]/75 backdrop-blur-md p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
-            <AlertCircle className="h-5 w-5 text-[#9B6334] shrink-0 mt-0.5" aria-hidden="true" />
+            <AlertCircle className="h-5 w-5 text-[#D99A63] shrink-0 mt-0.5" aria-hidden="true" />
             <div>
-              <p className="text-sm font-semibold text-[#252B26]">Verify your email address</p>
-              <p className="mt-0.5 text-xs text-[#777D76] leading-relaxed">
+              <p className="text-sm font-semibold text-[#F7F4EB]">Verify your email address</p>
+              <p className="mt-0.5 text-xs text-[#E8DCC7]/80 leading-relaxed">
                 To protect community members, please click the verification link sent to{' '}
-                <strong>{user.email}</strong> before listing, borrowing, or exchanging books.
+                <strong className="text-[#F7F4EB]">{user.email}</strong> before listing, borrowing, or exchanging books.
               </p>
             </div>
           </div>
@@ -394,7 +421,7 @@ export function UserDashboardPage() {
                   showToast(extractFriendlyErrorMessage(err), 'error');
                 }
               }}
-              className="rounded-[10px] border border-[#244C3A] px-3.5 py-2 text-xs font-medium text-[#244C3A] hover:bg-white"
+              className="rounded-[10px] border border-[#E8DCC7]/45 bg-[#16120D]/45 px-3.5 py-2 text-xs font-medium text-[#F7F4EB] hover:bg-[#D99A63] hover:text-[#16120D] hover:border-[#D99A63]"
             >
               Resend Email
             </button>
@@ -405,7 +432,7 @@ export function UserDashboardPage() {
                 await loadDashboardData();
                 showToast('Verification status refreshed.', 'info');
               }}
-              className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#244C3A] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#1B3A2C]"
+              className="inline-flex items-center gap-1.5 rounded-[10px] bg-[#D99A63] px-3.5 py-2 text-xs font-semibold text-[#16120D] hover:bg-[#E6AE7B]"
             >
               <RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />
               I’ve Verified
@@ -426,18 +453,18 @@ export function UserDashboardPage() {
             key={card.label}
             type="button"
             onClick={() => switchTab(card.tab)}
-            className="text-left rounded-[16px] border border-[#E8E7DF] bg-white p-5 hover:border-[#6F9277] transition-colors"
+            className="text-left rounded-[16px] border border-[#E8DCC7]/20 bg-[#16120D]/62 backdrop-blur-md p-5 hover:border-[#D99A63]/60 transition-colors"
           >
-            <p className="font-editorial text-3xl sm:text-4xl font-semibold text-[#244C3A] tabular-nums">
+            <p className="font-editorial text-3xl sm:text-4xl font-semibold text-[#D99A63] tabular-nums">
               {card.value}
             </p>
-            <p className="mt-1.5 text-xs sm:text-sm text-[#777D76]">{card.label}</p>
+            <p className="mt-1.5 text-xs sm:text-sm text-[#E8DCC7]/85">{card.label}</p>
           </button>
         ))}
       </div>
 
       {/* Tab Bar */}
-      <div className="mt-8 border-b border-[#E8E7DF] overflow-x-auto">
+      <div className="mt-8 border-b border-[#E8DCC7]/20 overflow-x-auto">
         <nav aria-label="Dashboard sections" className="flex items-center gap-1 min-w-max">
           {[
             { id: 'books', label: `My Books (${myListedCount})` },
@@ -459,8 +486,8 @@ export function UserDashboardPage() {
               onClick={() => switchTab(tab.id as DashboardTab)}
               className={`px-4 py-3 text-sm font-medium whitespace-nowrap border-b-2 transition-colors ${
                 activeTab === tab.id
-                  ? 'border-[#244C3A] text-[#244C3A]'
-                  : 'border-transparent text-[#777D76] hover:text-[#252B26]'
+                  ? 'border-[#D99A63] text-[#F7F4EB]'
+                  : 'border-transparent text-[#E8DCC7]/70 hover:text-[#F7F4EB]'
               }`}
             >
               {tab.label}
@@ -472,26 +499,26 @@ export function UserDashboardPage() {
       {/* Tab Content */}
       <div className="mt-8">
         {loading && activeTab !== 'profile' && activeTab !== 'notifications' ? (
-          <p className="text-sm text-[#777D76] py-12 text-center">Loading your records...</p>
+          <p className="text-sm text-[#E8DCC7]/80 py-12 text-center">Loading your records...</p>
         ) : null}
 
         {/* 1. MY BOOKS */}
         {!loading && activeTab === 'books' && (
           <div className="space-y-6">
             {myBooks.length === 0 ? (
-              <div className="rounded-[16px] border border-[#E8E7DF] bg-white px-6 py-14 text-center">
-                <BookOpen className="mx-auto h-8 w-8 text-[#6F9277]" aria-hidden="true" />
-                <h2 className="mt-4 font-editorial text-2xl font-semibold text-[#252B26]">
+              <div className="rounded-[16px] border border-[#E8DCC7]/20 bg-[#16120D]/62 backdrop-blur-md px-6 py-14 text-center">
+                <BookOpen className="mx-auto h-8 w-8 text-[#D99A63]" aria-hidden="true" />
+                <h2 className="mt-4 font-editorial text-2xl font-semibold text-[#F7F4EB]">
                   You haven’t listed any books yet
                 </h2>
-                <p className="mt-2 text-sm text-[#777D76] max-w-md mx-auto">
+                <p className="mt-2 text-sm text-[#E8DCC7]/80 max-w-md mx-auto">
                   Share textbooks, novels, or exam guides with readers in your city—or seed sample
                   books below to explore how Pustaka works.
                 </p>
                 <div className="mt-6 flex flex-wrap justify-center gap-3">
                   <Link
                     to="/donate"
-                    className="rounded-[12px] bg-[#244C3A] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#1B3A2C]"
+                    className="rounded-[12px] bg-[#D99A63] border border-[#F7F4EB]/25 px-5 py-2.5 text-sm font-semibold text-[#16120D] hover:bg-[#E6AE7B]"
                   >
                     List Your First Book
                   </Link>
@@ -499,7 +526,7 @@ export function UserDashboardPage() {
                     type="button"
                     disabled={actionBusy}
                     onClick={handleSeedDemo}
-                    className="rounded-[12px] border border-[#244C3A] px-5 py-2.5 text-sm font-medium text-[#244C3A] hover:bg-[#F7F4EB]"
+                    className="rounded-[12px] border border-[#E8DCC7]/50 bg-[#16120D]/45 px-5 py-2.5 text-sm font-medium text-[#F7F4EB] hover:bg-[#D99A63] hover:text-[#16120D] hover:border-[#D99A63]"
                   >
                     Seed 14 Sample Books
                   </button>
@@ -510,7 +537,7 @@ export function UserDashboardPage() {
                 {myBooks.map((book) => (
                   <div
                     key={book.bookId}
-                    className="flex gap-4 rounded-[16px] border border-[#E8E7DF] bg-white p-4"
+                    className="flex gap-4 rounded-[16px] border border-[#E8DCC7]/20 bg-[#16120D]/62 backdrop-blur-md p-4"
                   >
                     <div className="w-24 shrink-0">
                       <BookCover
@@ -523,20 +550,20 @@ export function UserDashboardPage() {
                     </div>
                     <div className="flex-1 min-w-0 flex flex-col justify-between">
                       <div>
-                        <p className="text-xs text-[#777D76]">
+                        <p className="text-xs text-[#E8DCC7]/75">
                           {book.sharingType} ·{' '}
-                          <span className="font-medium text-[#244C3A]">
+                          <span className="font-medium text-[#A7C9B0]">
                             {book.availabilityStatus}
                           </span>
                           {book.isDemo ? ' · Sample' : ''}
                         </p>
                         <Link
                           to={`/books/${book.bookId}`}
-                          className="mt-1 block font-editorial text-lg font-semibold text-[#252B26] hover:text-[#244C3A] truncate"
+                          className="mt-1 block font-editorial text-lg font-semibold text-[#F7F4EB] hover:text-[#D99A63] truncate"
                         >
                           {book.title}
                         </Link>
-                        <p className="text-xs text-[#777D76] truncate">
+                        <p className="text-xs text-[#E8DCC7]/75 truncate">
                           by {book.author} · {book.city}, {book.state}
                         </p>
                       </div>
@@ -544,7 +571,7 @@ export function UserDashboardPage() {
                       <div className="mt-4 flex flex-wrap items-center gap-2">
                         <Link
                           to={`/donate?edit=${book.bookId}`}
-                          className="inline-flex items-center gap-1.5 rounded-[10px] border border-[#E8E7DF] px-3 py-1.5 text-xs font-medium text-[#252B26] hover:bg-[#F7F4EB]"
+                          className="inline-flex items-center gap-1.5 rounded-[10px] border border-[#E8DCC7]/25 px-3 py-1.5 text-xs font-medium text-[#F7F4EB] hover:bg-white/10"
                         >
                           <Edit3 className="h-3.5 w-3.5" aria-hidden="true" />
                           Edit
@@ -552,7 +579,7 @@ export function UserDashboardPage() {
                         <button
                           type="button"
                           onClick={() => setBookToDelete(book)}
-                          className="inline-flex items-center gap-1.5 rounded-[10px] border border-[#E2B5B0] px-3 py-1.5 text-xs font-medium text-[#B4463B] hover:bg-[#FDF5F4]"
+                          className="inline-flex items-center gap-1.5 rounded-[10px] border border-[#F29B92]/40 px-3 py-1.5 text-xs font-medium text-[#F29B92] hover:bg-[#4A1C18]/65"
                         >
                           <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           Remove
@@ -565,10 +592,10 @@ export function UserDashboardPage() {
             )}
 
             {/* Demo Testing Helper */}
-            <div className="rounded-[14px] border border-[#E8E7DF] bg-[#EFEADF]/60 p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="rounded-[14px] border border-[#E8DCC7]/20 bg-[#16120D]/55 backdrop-blur-md p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
-                <p className="text-sm font-semibold text-[#252B26]">Testing & Demo Catalogue</p>
-                <p className="mt-0.5 text-xs text-[#777D76]">
+                <p className="text-sm font-semibold text-[#F7F4EB]">Testing & Demo Catalogue</p>
+                <p className="mt-0.5 text-xs text-[#E8DCC7]/75">
                   Populate 14 sample books tagged clearly as Sample (excluded from real Community
                   Impact totals), or remove your seeded samples anytime.
                 </p>
@@ -578,7 +605,7 @@ export function UserDashboardPage() {
                   type="button"
                   disabled={actionBusy}
                   onClick={handleSeedDemo}
-                  className="rounded-[10px] border border-[#244C3A] bg-white px-3.5 py-2 text-xs font-medium text-[#244C3A] hover:bg-[#F7F4EB] disabled:opacity-50"
+                  className="rounded-[10px] border border-[#E8DCC7]/45 bg-white/5 px-3.5 py-2 text-xs font-medium text-[#F7F4EB] hover:bg-[#D99A63] hover:text-[#16120D] hover:border-[#D99A63] disabled:opacity-50"
                 >
                   Seed Sample Books
                 </button>
@@ -587,7 +614,7 @@ export function UserDashboardPage() {
                     type="button"
                     disabled={actionBusy}
                     onClick={handleClearDemo}
-                    className="rounded-[10px] border border-[#E2B5B0] bg-white px-3.5 py-2 text-xs font-medium text-[#B4463B] hover:bg-[#FDF5F4] disabled:opacity-50"
+                    className="rounded-[10px] border border-[#F29B92]/45 bg-[#4A1C18]/50 px-3.5 py-2 text-xs font-medium text-[#F29B92] hover:bg-[#4A1C18]/80 disabled:opacity-50"
                   >
                     Remove My Samples ({myDemoCount})
                   </button>
@@ -601,17 +628,17 @@ export function UserDashboardPage() {
         {!loading && activeTab === 'borrowed' && (
           <div>
             {borrowedBooksList.length === 0 ? (
-              <div className="rounded-[16px] border border-[#E8E7DF] bg-white px-6 py-14 text-center">
-                <p className="font-editorial text-xl font-semibold text-[#252B26]">
+              <div className="rounded-[16px] border border-[#E8DCC7]/20 bg-[#16120D]/62 backdrop-blur-md px-6 py-14 text-center">
+                <p className="font-editorial text-xl font-semibold text-[#F7F4EB]">
                   No borrowed books right now
                 </p>
-                <p className="mt-1.5 text-sm text-[#777D76]">
+                <p className="mt-1.5 text-sm text-[#E8DCC7]/80">
                   Once a book owner approves your borrow request, it will appear here with your
                   return date.
                 </p>
                 <Link
                   to="/explore"
-                  className="mt-5 inline-flex rounded-[12px] bg-[#244C3A] px-5 py-2.5 text-sm font-medium text-white hover:bg-[#1B3A2C]"
+                  className="mt-5 inline-flex rounded-[12px] bg-[#D99A63] border border-[#F7F4EB]/25 px-5 py-2.5 text-sm font-semibold text-[#16120D] hover:bg-[#E6AE7B]"
                 >
                   Explore Available Books
                 </Link>
@@ -621,18 +648,18 @@ export function UserDashboardPage() {
                 {borrowedBooksList.map((req) => (
                   <div
                     key={req.requestId}
-                    className="rounded-[16px] border border-[#E8E7DF] bg-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                    className="rounded-[16px] border border-[#E8DCC7]/20 bg-[#16120D]/62 backdrop-blur-md p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                   >
                     <div>
-                      <p className="text-xs text-[#777D76]">
+                      <p className="text-xs text-[#E8DCC7]/75">
                         Status:{' '}
                         <span
                           className={`font-semibold ${
                             req.requestStatus === 'Overdue'
-                              ? 'text-[#B4463B]'
+                              ? 'text-[#F29B92]'
                               : req.requestStatus === 'Returned'
-                                ? 'text-[#6F9277]'
-                                : 'text-[#244C3A]'
+                                ? 'text-[#A7C9B0]'
+                                : 'text-[#D99A63]'
                           }`}
                         >
                           {req.requestStatus}
@@ -641,18 +668,18 @@ export function UserDashboardPage() {
                       </p>
                       <Link
                         to={`/books/${req.bookId}`}
-                        className="mt-1 block font-editorial text-xl font-semibold text-[#252B26] hover:text-[#244C3A]"
+                        className="mt-1 block font-editorial text-xl font-semibold text-[#F7F4EB] hover:text-[#D99A63]"
                       >
                         {req.bookTitle}
                       </Link>
-                      <p className="mt-1 text-xs text-[#777D76] tabular-nums">
+                      <p className="mt-1 text-xs text-[#E8DCC7]/75 tabular-nums">
                         Expected return: {formatDateIN(req.expectedReturnDate?.toDate())}
                         {req.actualReturnDate
                           ? ` · Returned: ${formatDateIN(req.actualReturnDate.toDate())}`
                           : ''}
                       </p>
                       {req.handoverDetails && (
-                        <p className="mt-2 text-xs text-[#252B26] bg-[#F7F4EB] rounded-[10px] px-3 py-2">
+                        <p className="mt-2 text-xs text-[#F7F4EB] bg-white/8 border border-[#E8DCC7]/15 rounded-[10px] px-3 py-2">
                           Handover note: {req.handoverDetails}
                         </p>
                       )}
@@ -669,161 +696,208 @@ export function UserDashboardPage() {
           <div className="space-y-10">
             {/* Incoming Requests on My Books */}
             <div>
-              <h2 className="font-editorial text-2xl font-semibold text-[#252B26]">
+              <h2 className="font-editorial text-2xl font-semibold text-[#F7F4EB]">
                 Incoming Requests for Your Books ({incomingBorrows.length})
               </h2>
               {incomingBorrows.length === 0 ? (
-                <p className="mt-3 text-sm text-[#777D76]">
+                <p className="mt-3 text-sm text-[#E8DCC7]/75">
                   No incoming borrow or donation requests yet.
                 </p>
               ) : (
                 <div className="mt-4 space-y-4">
-                  {incomingBorrows.map((req) => (
-                    <div
-                      key={req.requestId}
-                      className="rounded-[16px] border border-[#E8E7DF] bg-white p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
-                    >
-                      <div className="space-y-1">
-                        <p className="text-xs text-[#777D76]">
-                          {req.requestType === 'donation' ? 'Free Donation Claim' : 'Borrow Request'}
-                          {' · '}
-                          <span className="font-semibold text-[#244C3A]">{req.requestStatus}</span>
-                          {' · '}Requested {formatDateIN(req.requestDate?.toDate())}
-                        </p>
-                        <Link
-                          to={`/books/${req.bookId}`}
-                          className="font-editorial text-lg font-semibold text-[#252B26] hover:text-[#244C3A]"
-                        >
-                          {req.bookTitle}
-                        </Link>
-                        <p className="text-sm text-[#777D76]">
-                          From: <span className="text-[#252B26] font-medium">{req.borrowerName}</span>
-                          {req.requestType === 'borrow' ? ` · ${req.borrowDays} days` : ''}
-                        </p>
-                        {req.note && (
-                          <p className="text-xs text-[#252B26] bg-[#F7F4EB] rounded-[10px] px-3 py-2 mt-2">
-                            Reader note: “{req.note}”
+                  {incomingBorrows.map((req) => {
+                    const visibleNote = getVisibleBorrowNote(req.note);
+                    const isOverdueOrUnreturned = isBorrowOverdueOrUnreturned(req);
+                    const borrowerPhone = isOverdueOrUnreturned
+                      ? getBorrowerContactPhone(req) || borrowerPhones[req.borrowerId] || ''
+                      : '';
+
+                    return (
+                      <div
+                        key={req.requestId}
+                        className="rounded-[16px] border border-[#E8DCC7]/20 bg-[#16120D]/62 backdrop-blur-md p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                      >
+                        <div className="space-y-1 flex-1">
+                          <p className="text-xs text-[#E8DCC7]/75">
+                            {req.requestType === 'donation' ? 'Free Donation Claim' : 'Borrow Request'}
+                            {' · '}
+                            <span
+                              className={`font-semibold ${
+                                isOverdueOrUnreturned ? 'text-[#F29B92]' : 'text-[#D99A63]'
+                              }`}
+                            >
+                              {req.requestStatus}
+                              {req.requestStatus === 'Active' && isOverdueOrUnreturned
+                                ? ' (Overdue — Not Returned)'
+                                : ''}
+                            </span>
+                            {' · '}Requested {formatDateIN(req.requestDate?.toDate())}
                           </p>
-                        )}
-                        {req.expectedReturnDate && (
-                          <p className="text-xs text-[#777D76] tabular-nums">
-                            Due back: {formatDateIN(req.expectedReturnDate.toDate())}
+                          <Link
+                            to={`/books/${req.bookId}`}
+                            className="font-editorial text-lg font-semibold text-[#F7F4EB] hover:text-[#D99A63]"
+                          >
+                            {req.bookTitle}
+                          </Link>
+                          <p className="text-sm text-[#E8DCC7]/80">
+                            From: <span className="text-[#F7F4EB] font-medium">{req.borrowerName}</span>
+                            {req.requestType === 'borrow' ? ` · ${req.borrowDays} days` : ''}
                           </p>
-                        )}
-                      </div>
+                          {visibleNote && (
+                            <p className="text-xs text-[#F7F4EB] bg-white/8 border border-[#E8DCC7]/15 rounded-[10px] px-3 py-2 mt-2">
+                              Reader note: “{visibleNote}”
+                            </p>
+                          )}
+                          {req.expectedReturnDate && (
+                            <p className="text-xs text-[#E8DCC7]/75 tabular-nums">
+                              Due back: {formatDateIN(req.expectedReturnDate.toDate())}
+                            </p>
+                          )}
 
-                      <div className="flex flex-wrap items-center gap-2 shrink-0">
-                        {req.requestStatus === 'Pending' && (
-                          <>
-                            <button
-                              type="button"
-                              disabled={actionBusy}
-                              onClick={() => {
-                                setBorrowToApprove(req);
-                                setApproveDays(req.borrowDays || 14);
-                                setApproveHandoverNote('');
-                              }}
-                              className="rounded-[10px] bg-[#244C3A] px-4 py-2 text-xs font-medium text-white hover:bg-[#1B3A2C] disabled:opacity-50"
-                            >
-                              Approve
-                            </button>
-                            <button
-                              type="button"
-                              disabled={actionBusy}
-                              onClick={() =>
-                                runBorrowAction(
-                                  () => rejectBorrowRequest(req, user.uid),
-                                  'Request declined.'
-                                )
-                              }
-                              className="rounded-[10px] border border-[#E2B5B0] px-4 py-2 text-xs font-medium text-[#B4463B] hover:bg-[#FDF5F4] disabled:opacity-50"
-                            >
-                              Reject
-                            </button>
-                          </>
-                        )}
+                          {isOverdueOrUnreturned && (
+                            <div className="mt-3 rounded-[12px] border border-[#D99A63]/45 bg-[#2B1F14]/85 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                              <div className="flex items-start gap-2.5">
+                                <Phone
+                                  className="h-4 w-4 text-[#D99A63] shrink-0 mt-0.5"
+                                  aria-hidden="true"
+                                />
+                                <div>
+                                  <p className="text-xs font-semibold text-[#F7F4EB]">
+                                    Book not marked returned — Borrower contact unlocked
+                                  </p>
+                                  <p className="mt-0.5 text-xs text-[#E8DCC7]/85">
+                                    {borrowerPhone
+                                      ? `Uploaded phone: ${borrowerPhone}`
+                                      : 'This borrower has not uploaded a phone number in their profile yet.'}
+                                  </p>
+                                </div>
+                              </div>
+                              {borrowerPhone && (
+                                <a
+                                  href={`tel:${borrowerPhone.replace(/[^+\d]/g, '')}`}
+                                  className="inline-flex items-center justify-center gap-1.5 rounded-[10px] bg-[#D99A63] px-3.5 py-2 text-xs font-semibold text-[#16120D] hover:bg-[#E6AE7B] transition-colors whitespace-nowrap shrink-0"
+                                >
+                                  <Phone className="h-3.5 w-3.5" aria-hidden="true" />
+                                  Call {borrowerPhone}
+                                </a>
+                              )}
+                            </div>
+                          )}
+                        </div>
 
-                        {req.requestStatus === 'Approved' && (
-                          <>
-                            <button
-                              type="button"
-                              disabled={actionBusy}
-                              onClick={() =>
-                                runBorrowAction(
-                                  () => confirmBorrowHandover(req, user.uid),
-                                  req.requestType === 'donation'
-                                    ? 'Donation handover completed!'
-                                    : 'Handover confirmed! Borrowing is now active.'
-                                )
-                              }
-                              className="rounded-[10px] bg-[#244C3A] px-4 py-2 text-xs font-medium text-white hover:bg-[#1B3A2C] disabled:opacity-50"
-                            >
-                              {req.requestType === 'donation'
-                                ? 'Confirm Donation Handover'
-                                : 'Confirm Handover (Start Borrow)'}
-                            </button>
-                            <button
-                              type="button"
-                              disabled={actionBusy}
-                              onClick={() =>
-                                runBorrowAction(
-                                  () => cancelBorrowRequest(req, user.uid),
-                                  'Approval cancelled and book returned to Available.'
-                                )
-                              }
-                              className="rounded-[10px] border border-[#E8E7DF] px-3.5 py-2 text-xs font-medium text-[#777D76] hover:text-[#252B26]"
-                            >
-                              Cancel
-                            </button>
-                          </>
-                        )}
-
-                        {(req.requestStatus === 'Active' || req.requestStatus === 'Overdue') && (
-                          <>
-                            <button
-                              type="button"
-                              disabled={actionBusy}
-                              onClick={() =>
-                                runBorrowAction(
-                                  () => confirmBookReturn(req, user.uid),
-                                  'Book return confirmed! Listing is available again.'
-                                )
-                              }
-                              className="rounded-[10px] bg-[#244C3A] px-4 py-2 text-xs font-medium text-white hover:bg-[#1B3A2C] disabled:opacity-50"
-                            >
-                              Confirm Book Returned
-                            </button>
-                            {req.requestStatus === 'Active' && (
+                        <div className="flex flex-wrap items-center gap-2 shrink-0">
+                          {req.requestStatus === 'Pending' && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={actionBusy}
+                                onClick={() => {
+                                  setBorrowToApprove(req);
+                                  setApproveDays(req.borrowDays || 14);
+                                  setApproveHandoverNote('');
+                                }}
+                                className="rounded-[10px] bg-[#D99A63] px-4 py-2 text-xs font-semibold text-[#16120D] hover:bg-[#E6AE7B] disabled:opacity-50"
+                              >
+                                Approve
+                              </button>
                               <button
                                 type="button"
                                 disabled={actionBusy}
                                 onClick={() =>
                                   runBorrowAction(
-                                    () => markBorrowOverdue(req, user.uid),
-                                    'Marked as overdue and reminder sent to borrower.'
+                                    () => rejectBorrowRequest(req, user.uid),
+                                    'Request declined.'
                                   )
                                 }
-                                className="rounded-[10px] border border-[#E2B5B0] px-3.5 py-2 text-xs font-medium text-[#B4463B] hover:bg-[#FDF5F4]"
+                                className="rounded-[10px] border border-[#F29B92]/45 px-4 py-2 text-xs font-medium text-[#F29B92] hover:bg-[#4A1C18]/65 disabled:opacity-50"
                               >
-                                Mark Overdue
+                                Reject
                               </button>
-                            )}
-                          </>
-                        )}
+                            </>
+                          )}
+
+                          {req.requestStatus === 'Approved' && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={actionBusy}
+                                onClick={() =>
+                                  runBorrowAction(
+                                    () => confirmBorrowHandover(req, user.uid),
+                                    req.requestType === 'donation'
+                                      ? 'Donation handover completed!'
+                                      : 'Handover confirmed! Borrowing is now active.'
+                                  )
+                                }
+                                className="rounded-[10px] bg-[#D99A63] px-4 py-2 text-xs font-semibold text-[#16120D] hover:bg-[#E6AE7B] disabled:opacity-50"
+                              >
+                                {req.requestType === 'donation'
+                                  ? 'Confirm Donation Handover'
+                                  : 'Confirm Handover (Start Borrow)'}
+                              </button>
+                              <button
+                                type="button"
+                                disabled={actionBusy}
+                                onClick={() =>
+                                  runBorrowAction(
+                                    () => cancelBorrowRequest(req, user.uid),
+                                    'Approval cancelled and book returned to Available.'
+                                  )
+                                }
+                                className="rounded-[10px] border border-[#E8DCC7]/25 px-3.5 py-2 text-xs font-medium text-[#E8DCC7]/80 hover:text-[#F7F4EB]"
+                              >
+                                Cancel
+                              </button>
+                            </>
+                          )}
+
+                          {(req.requestStatus === 'Active' || req.requestStatus === 'Overdue') && (
+                            <>
+                              <button
+                                type="button"
+                                disabled={actionBusy}
+                                onClick={() =>
+                                  runBorrowAction(
+                                    () => confirmBookReturn(req, user.uid),
+                                    'Book return confirmed! Listing is available again.'
+                                  )
+                                }
+                                className="rounded-[10px] bg-[#D99A63] px-4 py-2 text-xs font-semibold text-[#16120D] hover:bg-[#E6AE7B] disabled:opacity-50"
+                              >
+                                Confirm Book Returned
+                              </button>
+                              {req.requestStatus === 'Active' && (
+                                <button
+                                  type="button"
+                                  disabled={actionBusy}
+                                  onClick={() =>
+                                    runBorrowAction(
+                                      () => markBorrowOverdue(req, user.uid),
+                                      'Marked as overdue, reminder sent, and borrower phone unlocked.'
+                                    )
+                                  }
+                                  className="rounded-[10px] border border-[#F29B92]/45 px-3.5 py-2 text-xs font-medium text-[#F29B92] hover:bg-[#4A1C18]/65"
+                                >
+                                  Mark Overdue
+                                </button>
+                              )}
+                            </>
+                          )}
+                        </div>
                       </div>
-                    </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
             </div>
 
             {/* Outgoing Requests I Sent */}
-            <div className="pt-6 border-t border-[#E8E7DF]">
-              <h2 className="font-editorial text-2xl font-semibold text-[#252B26]">
+            <div className="pt-6 border-t border-[#E8DCC7]/18">
+              <h2 className="font-editorial text-2xl font-semibold text-[#F7F4EB]">
                 Requests You Sent ({outgoingBorrows.length})
               </h2>
               {outgoingBorrows.length === 0 ? (
-                <p className="mt-3 text-sm text-[#777D76]">
+                <p className="mt-3 text-sm text-[#E8DCC7]/75">
                   You haven’t requested any books yet.
                 </p>
               ) : (
@@ -831,22 +905,22 @@ export function UserDashboardPage() {
                   {outgoingBorrows.map((req) => (
                     <div
                       key={req.requestId}
-                      className="rounded-[16px] border border-[#E8E7DF] bg-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                      className="rounded-[16px] border border-[#E8DCC7]/20 bg-[#16120D]/62 backdrop-blur-md p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                     >
                       <div>
-                        <p className="text-xs text-[#777D76]">
+                        <p className="text-xs text-[#E8DCC7]/75">
                           {req.requestType === 'donation' ? 'Donation Claim' : 'Borrow Request'} ·{' '}
-                          <span className="font-semibold text-[#244C3A]">{req.requestStatus}</span>
+                          <span className="font-semibold text-[#A7C9B0]">{req.requestStatus}</span>
                           {' · '}Owner: {req.ownerName}
                         </p>
                         <Link
                           to={`/books/${req.bookId}`}
-                          className="mt-1 block font-editorial text-lg font-semibold text-[#252B26] hover:text-[#244C3A]"
+                          className="mt-1 block font-editorial text-lg font-semibold text-[#F7F4EB] hover:text-[#D99A63]"
                         >
                           {req.bookTitle}
                         </Link>
                         {req.handoverDetails && (
-                          <p className="mt-2 text-xs text-[#252B26] bg-[#F7F4EB] rounded-[10px] px-3 py-2">
+                          <p className="mt-2 text-xs text-[#F7F4EB] bg-white/8 border border-[#E8DCC7]/15 rounded-[10px] px-3 py-2">
                             Owner note: {req.handoverDetails}
                           </p>
                         )}
@@ -862,7 +936,7 @@ export function UserDashboardPage() {
                               'Request cancelled.'
                             )
                           }
-                          className="rounded-[10px] border border-[#E2B5B0] px-4 py-2 text-xs font-medium text-[#B4463B] hover:bg-[#FDF5F4] shrink-0"
+                          className="rounded-[10px] border border-[#F29B92]/45 px-4 py-2 text-xs font-medium text-[#F29B92] hover:bg-[#4A1C18]/65 shrink-0"
                         >
                           Cancel Request
                         </button>
@@ -879,11 +953,11 @@ export function UserDashboardPage() {
         {!loading && activeTab === 'exchanges' && (
           <div className="space-y-10">
             <div>
-              <h2 className="font-editorial text-2xl font-semibold text-[#252B26]">
+              <h2 className="font-editorial text-2xl font-semibold text-[#F7F4EB]">
                 Incoming Exchange Proposals ({incomingExchanges.length})
               </h2>
               {incomingExchanges.length === 0 ? (
-                <p className="mt-3 text-sm text-[#777D76]">
+                <p className="mt-3 text-sm text-[#E8DCC7]/75">
                   No incoming book exchange proposals yet.
                 </p>
               ) : (
@@ -891,18 +965,18 @@ export function UserDashboardPage() {
                   {incomingExchanges.map((ex) => (
                     <div
                       key={ex.exchangeId}
-                      className="rounded-[16px] border border-[#E8E7DF] bg-white p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                      className="rounded-[16px] border border-[#E8DCC7]/20 bg-[#16120D]/62 backdrop-blur-md p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
                     >
                       <div className="space-y-1">
-                        <p className="text-xs text-[#777D76]">
-                          Status: <span className="font-semibold text-[#244C3A]">{ex.status}</span>
+                        <p className="text-xs text-[#E8DCC7]/75">
+                          Status: <span className="font-semibold text-[#A7C9B0]">{ex.status}</span>
                           {' · '}From {ex.requesterName} · {formatDateIN(ex.createdAt?.toDate())}
                         </p>
-                        <p className="font-editorial text-lg font-semibold text-[#252B26]">
+                        <p className="font-editorial text-lg font-semibold text-[#F7F4EB]">
                           Their “{ex.offeredBookTitle}” ↔ Your “{ex.requestedBookTitle}”
                         </p>
                         {ex.note && (
-                          <p className="text-xs text-[#252B26] bg-[#F7F4EB] rounded-[10px] px-3 py-2 mt-1">
+                          <p className="text-xs text-[#F7F4EB] bg-white/8 border border-[#E8DCC7]/15 rounded-[10px] px-3 py-2 mt-1">
                             Note: “{ex.note}”
                           </p>
                         )}
@@ -918,7 +992,7 @@ export function UserDashboardPage() {
                                 setExchangeToAccept(ex);
                                 setExchangeHandoverNote('');
                               }}
-                              className="rounded-[10px] bg-[#244C3A] px-4 py-2 text-xs font-medium text-white hover:bg-[#1B3A2C]"
+                              className="rounded-[10px] bg-[#D99A63] px-4 py-2 text-xs font-semibold text-[#16120D] hover:bg-[#E6AE7B]"
                             >
                               Accept Exchange
                             </button>
@@ -931,7 +1005,7 @@ export function UserDashboardPage() {
                                   'Exchange proposal declined.'
                                 )
                               }
-                              className="rounded-[10px] border border-[#E2B5B0] px-4 py-2 text-xs font-medium text-[#B4463B] hover:bg-[#FDF5F4]"
+                              className="rounded-[10px] border border-[#F29B92]/45 px-4 py-2 text-xs font-medium text-[#F29B92] hover:bg-[#4A1C18]/65"
                             >
                               Reject
                             </button>
@@ -948,7 +1022,7 @@ export function UserDashboardPage() {
                                   'Exchange marked as completed!'
                                 )
                               }
-                              className="rounded-[10px] bg-[#244C3A] px-4 py-2 text-xs font-medium text-white hover:bg-[#1B3A2C]"
+                              className="rounded-[10px] bg-[#D99A63] px-4 py-2 text-xs font-semibold text-[#16120D] hover:bg-[#E6AE7B]"
                             >
                               Confirm Handover Completed
                             </button>
@@ -961,7 +1035,7 @@ export function UserDashboardPage() {
                                   'Exchange cancelled.'
                                 )
                               }
-                              className="rounded-[10px] border border-[#E8E7DF] px-3.5 py-2 text-xs font-medium text-[#777D76]"
+                              className="rounded-[10px] border border-[#E8DCC7]/25 px-3.5 py-2 text-xs font-medium text-[#E8DCC7]/80"
                             >
                               Cancel
                             </button>
@@ -974,12 +1048,12 @@ export function UserDashboardPage() {
               )}
             </div>
 
-            <div className="pt-6 border-t border-[#E8E7DF]">
-              <h2 className="font-editorial text-2xl font-semibold text-[#252B26]">
+            <div className="pt-6 border-t border-[#E8DCC7]/18">
+              <h2 className="font-editorial text-2xl font-semibold text-[#F7F4EB]">
                 Outgoing Exchange Proposals ({outgoingExchanges.length})
               </h2>
               {outgoingExchanges.length === 0 ? (
-                <p className="mt-3 text-sm text-[#777D76]">
+                <p className="mt-3 text-sm text-[#E8DCC7]/75">
                   You haven’t proposed any book exchanges yet.
                 </p>
               ) : (
@@ -987,18 +1061,18 @@ export function UserDashboardPage() {
                   {outgoingExchanges.map((ex) => (
                     <div
                       key={ex.exchangeId}
-                      className="rounded-[16px] border border-[#E8E7DF] bg-white p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+                      className="rounded-[16px] border border-[#E8DCC7]/20 bg-[#16120D]/62 backdrop-blur-md p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                     >
                       <div>
-                        <p className="text-xs text-[#777D76]">
-                          Status: <span className="font-semibold text-[#244C3A]">{ex.status}</span>
+                        <p className="text-xs text-[#E8DCC7]/75">
+                          Status: <span className="font-semibold text-[#A7C9B0]">{ex.status}</span>
                           {' · '}Owner: {ex.ownerName}
                         </p>
-                        <p className="mt-1 font-editorial text-lg font-semibold text-[#252B26]">
+                        <p className="mt-1 font-editorial text-lg font-semibold text-[#F7F4EB]">
                           You offered “{ex.offeredBookTitle}” for “{ex.requestedBookTitle}”
                         </p>
                         {ex.handoverDetails && (
-                          <p className="mt-2 text-xs text-[#252B26] bg-[#F7F4EB] rounded-[10px] px-3 py-2">
+                          <p className="mt-2 text-xs text-[#F7F4EB] bg-white/8 border border-[#E8DCC7]/15 rounded-[10px] px-3 py-2">
                             Handover note: {ex.handoverDetails}
                           </p>
                         )}
@@ -1015,7 +1089,7 @@ export function UserDashboardPage() {
                                 'Exchange proposal cancelled.'
                               )
                             }
-                            className="rounded-[10px] border border-[#E2B5B0] px-4 py-2 text-xs font-medium text-[#B4463B]"
+                            className="rounded-[10px] border border-[#F29B92]/45 px-4 py-2 text-xs font-medium text-[#F29B92]"
                           >
                             Cancel
                           </button>
@@ -1030,7 +1104,7 @@ export function UserDashboardPage() {
                                 'Exchange completed!'
                               )
                             }
-                            className="rounded-[10px] bg-[#244C3A] px-4 py-2 text-xs font-medium text-white hover:bg-[#1B3A2C]"
+                            className="rounded-[10px] bg-[#D99A63] px-4 py-2 text-xs font-semibold text-[#16120D] hover:bg-[#E6AE7B]"
                           >
                             Confirm Handover Completed
                           </button>
@@ -1048,12 +1122,12 @@ export function UserDashboardPage() {
         {activeTab === 'notifications' && (
           <div>
             {notifications.length === 0 ? (
-              <div className="rounded-[16px] border border-[#E8E7DF] bg-white px-6 py-14 text-center">
-                <Bell className="mx-auto h-7 w-7 text-[#6F9277]" aria-hidden="true" />
-                <p className="mt-3 font-editorial text-xl font-semibold text-[#252B26]">
+              <div className="rounded-[16px] border border-[#E8DCC7]/20 bg-[#16120D]/62 backdrop-blur-md px-6 py-14 text-center">
+                <Bell className="mx-auto h-7 w-7 text-[#D99A63]" aria-hidden="true" />
+                <p className="mt-3 font-editorial text-xl font-semibold text-[#F7F4EB]">
                   You’re all caught up
                 </p>
-                <p className="mt-1 text-sm text-[#777D76]">
+                <p className="mt-1 text-sm text-[#E8DCC7]/80">
                   Borrow requests, approvals, handover confirmations, and exchange updates appear
                   here.
                 </p>
@@ -1063,16 +1137,16 @@ export function UserDashboardPage() {
                 {notifications.map((n) => (
                   <div
                     key={n.notificationId}
-                    className={`rounded-[14px] border p-4 flex items-start justify-between gap-4 ${
+                    className={`rounded-[14px] border p-4 flex items-start justify-between gap-4 backdrop-blur-md ${
                       n.isRead
-                        ? 'bg-white border-[#E8E7DF]'
-                        : 'bg-[#F2F7F3] border-[#BFD2C3]'
+                        ? 'bg-[#16120D]/58 border-[#E8DCC7]/18'
+                        : 'bg-[#2B2014]/75 border-[#D99A63]/45'
                     }`}
                   >
                     <div>
-                      <p className="text-sm font-semibold text-[#252B26]">{n.title}</p>
-                      <p className="mt-1 text-sm text-[#777D76]">{n.message}</p>
-                      <p className="mt-1.5 text-xs text-[#777D76]">
+                      <p className="text-sm font-semibold text-[#F7F4EB]">{n.title}</p>
+                      <p className="mt-1 text-sm text-[#E8DCC7]/85">{n.message}</p>
+                      <p className="mt-1.5 text-xs text-[#E8DCC7]/65">
                         {formatDateIN(n.createdAt?.toDate())}
                       </p>
                     </div>
@@ -1087,7 +1161,7 @@ export function UserDashboardPage() {
                               showToast(extractFriendlyErrorMessage(err), 'error');
                             }
                           }}
-                          className="inline-flex items-center gap-1 rounded-[10px] border border-[#244C3A] bg-white px-3 py-1.5 text-xs font-medium text-[#244C3A]"
+                          className="inline-flex items-center gap-1 rounded-[10px] border border-[#E8DCC7]/45 bg-white/5 px-3 py-1.5 text-xs font-medium text-[#F7F4EB] hover:bg-[#D99A63] hover:text-[#16120D] hover:border-[#D99A63]"
                         >
                           <Check className="h-3.5 w-3.5" aria-hidden="true" />
                           Mark read
@@ -1103,7 +1177,7 @@ export function UserDashboardPage() {
                             showToast(extractFriendlyErrorMessage(err), 'error');
                           }
                         }}
-                        className="p-2 text-[#777D76] hover:text-[#B4463B]"
+                        className="p-2 text-[#E8DCC7]/70 hover:text-[#F29B92]"
                       >
                         <Trash2 className="h-4 w-4" />
                       </button>
@@ -1119,13 +1193,13 @@ export function UserDashboardPage() {
         {activeTab === 'profile' && (
           <form
             onSubmit={handleSaveProfile}
-            className="max-w-2xl rounded-[18px] border border-[#E8E7DF] bg-white p-6 sm:p-8 space-y-5"
+            className="max-w-2xl rounded-[18px] border border-[#E8DCC7]/22 bg-[#16120D]/68 backdrop-blur-md p-6 sm:p-8 space-y-5 shadow-xl shadow-black/30"
           >
             <div>
-              <h2 className="font-editorial text-2xl font-semibold text-[#252B26]">
+              <h2 className="font-editorial text-2xl font-semibold text-[#F7F4EB]">
                 Profile & Preferences
               </h2>
-              <p className="mt-1 text-xs text-[#777D76]">
+              <p className="mt-1 text-xs text-[#E8DCC7]/75">
                 Your email, mobile number, and PIN code are stored privately and never shown on
                 public listings.
               </p>
@@ -1133,7 +1207,7 @@ export function UserDashboardPage() {
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div className="sm:col-span-2">
-                <label htmlFor="prof-name" className="block text-sm font-medium text-[#252B26] mb-1.5">
+                <label htmlFor="prof-name" className="block text-sm font-medium text-[#F7F4EB] mb-1.5">
                   Full Name
                 </label>
                 <input
@@ -1142,12 +1216,12 @@ export function UserDashboardPage() {
                   required
                   value={profName}
                   onChange={(e) => setProfName(e.target.value)}
-                  className="w-full rounded-[12px] border border-[#E8E7DF] px-4 py-2.5 text-sm text-[#252B26]"
+                  className="w-full rounded-[12px] border border-[#E8DCC7]/22 bg-[#120E0A]/75 px-4 py-2.5 text-sm text-[#F7F4EB] focus:border-[#A7C9B0] focus:outline-none"
                 />
               </div>
 
               <div>
-                <label htmlFor="prof-email" className="block text-sm font-medium text-[#252B26] mb-1.5">
+                <label htmlFor="prof-email" className="block text-sm font-medium text-[#F7F4EB] mb-1.5">
                   Email Address
                 </label>
                 <input
@@ -1155,12 +1229,12 @@ export function UserDashboardPage() {
                   type="email"
                   disabled
                   value={user.email || ''}
-                  className="w-full rounded-[12px] border border-[#E8E7DF] bg-[#F7F4EB] px-4 py-2.5 text-sm text-[#777D76]"
+                  className="w-full rounded-[12px] border border-[#E8DCC7]/18 bg-[#120E0A]/45 px-4 py-2.5 text-sm text-[#E8DCC7]/65"
                 />
               </div>
 
               <div>
-                <label htmlFor="prof-mobile" className="block text-sm font-medium text-[#252B26] mb-1.5">
+                <label htmlFor="prof-mobile" className="block text-sm font-medium text-[#F7F4EB] mb-1.5">
                   Mobile Number (India)
                 </label>
                 <input
@@ -1169,19 +1243,19 @@ export function UserDashboardPage() {
                   value={profMobile}
                   onChange={(e) => setProfMobile(e.target.value)}
                   placeholder="+91 9876543210"
-                  className="w-full rounded-[12px] border border-[#E8E7DF] px-4 py-2.5 text-sm text-[#252B26]"
+                  className="w-full rounded-[12px] border border-[#E8DCC7]/22 bg-[#120E0A]/75 px-4 py-2.5 text-sm text-[#F7F4EB] placeholder:text-[#E8DCC7]/45 focus:border-[#A7C9B0] focus:outline-none"
                 />
               </div>
 
               <div>
-                <label htmlFor="prof-state" className="block text-sm font-medium text-[#252B26] mb-1.5">
+                <label htmlFor="prof-state" className="block text-sm font-medium text-[#F7F4EB] mb-1.5">
                   State / UT
                 </label>
                 <select
                   id="prof-state"
                   value={profState}
                   onChange={(e) => setProfState(e.target.value)}
-                  className="w-full rounded-[12px] border border-[#E8E7DF] bg-white px-3.5 py-2.5 text-sm text-[#252B26]"
+                  className="w-full rounded-[12px] border border-[#E8DCC7]/22 bg-[#120E0A]/75 px-3.5 py-2.5 text-sm text-[#F7F4EB] [color-scheme:dark]"
                 >
                   {INDIAN_STATES_AND_UTS.map((s) => (
                     <option key={s} value={s}>
@@ -1192,7 +1266,7 @@ export function UserDashboardPage() {
               </div>
 
               <div>
-                <label htmlFor="prof-city" className="block text-sm font-medium text-[#252B26] mb-1.5">
+                <label htmlFor="prof-city" className="block text-sm font-medium text-[#F7F4EB] mb-1.5">
                   City / District
                 </label>
                 <input
@@ -1202,7 +1276,7 @@ export function UserDashboardPage() {
                   value={profCity}
                   onChange={(e) => setProfCity(e.target.value)}
                   placeholder="e.g., Bengaluru"
-                  className="w-full rounded-[12px] border border-[#E8E7DF] px-4 py-2.5 text-sm text-[#252B26]"
+                  className="w-full rounded-[12px] border border-[#E8DCC7]/22 bg-[#120E0A]/75 px-4 py-2.5 text-sm text-[#F7F4EB] placeholder:text-[#E8DCC7]/45 focus:border-[#A7C9B0] focus:outline-none"
                 />
                 <datalist id="prof-city-suggestions">
                   {suggestedCities.map((c) => (
@@ -1212,7 +1286,7 @@ export function UserDashboardPage() {
               </div>
 
               <div>
-                <label htmlFor="prof-pincode" className="block text-sm font-medium text-[#252B26] mb-1.5">
+                <label htmlFor="prof-pincode" className="block text-sm font-medium text-[#F7F4EB] mb-1.5">
                   PIN Code
                 </label>
                 <input
@@ -1223,19 +1297,19 @@ export function UserDashboardPage() {
                   value={profPincode}
                   onChange={(e) => setProfPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   placeholder="560001"
-                  className="w-full rounded-[12px] border border-[#E8E7DF] px-4 py-2.5 text-sm text-[#252B26]"
+                  className="w-full rounded-[12px] border border-[#E8DCC7]/22 bg-[#120E0A]/75 px-4 py-2.5 text-sm text-[#F7F4EB] placeholder:text-[#E8DCC7]/45 focus:border-[#A7C9B0] focus:outline-none"
                 />
               </div>
 
               <div>
-                <label htmlFor="prof-contact" className="block text-sm font-medium text-[#252B26] mb-1.5">
+                <label htmlFor="prof-contact" className="block text-sm font-medium text-[#F7F4EB] mb-1.5">
                   Handover Contact Preference
                 </label>
                 <select
                   id="prof-contact"
                   value={profContactPref}
                   onChange={(e) => setProfContactPref(e.target.value as ContactPreference)}
-                  className="w-full rounded-[12px] border border-[#E8E7DF] bg-white px-3.5 py-2.5 text-sm text-[#252B26]"
+                  className="w-full rounded-[12px] border border-[#E8DCC7]/22 bg-[#120E0A]/75 px-3.5 py-2.5 text-sm text-[#F7F4EB] [color-scheme:dark]"
                 >
                   <option value="in_app">In-app notes only</option>
                   <option value="email">Email (shared privately on approval)</option>
@@ -1244,14 +1318,14 @@ export function UserDashboardPage() {
               </div>
 
               <div className="sm:col-span-2">
-                <label htmlFor="prof-lang" className="block text-sm font-medium text-[#252B26] mb-1.5">
+                <label htmlFor="prof-lang" className="block text-sm font-medium text-[#F7F4EB] mb-1.5">
                   Preferred Language
                 </label>
                 <select
                   id="prof-lang"
                   value={profLanguage}
                   onChange={(e) => setProfLanguage(e.target.value as SupportedLanguage)}
-                  className="w-full rounded-[12px] border border-[#E8E7DF] bg-white px-3.5 py-2.5 text-sm text-[#252B26]"
+                  className="w-full rounded-[12px] border border-[#E8DCC7]/22 bg-[#120E0A]/75 px-3.5 py-2.5 text-sm text-[#F7F4EB] [color-scheme:dark]"
                 >
                   {SUPPORTED_LANGUAGES.map((lang) => (
                     <option key={lang.code} value={lang.code}>
@@ -1267,7 +1341,7 @@ export function UserDashboardPage() {
               <button
                 type="submit"
                 disabled={savingProfile || !user.emailVerified}
-                className="rounded-[12px] bg-[#244C3A] px-6 py-2.5 text-sm font-medium text-white hover:bg-[#1B3A2C] disabled:opacity-50"
+                className="rounded-[12px] bg-[#D99A63] border border-[#F7F4EB]/25 px-6 py-2.5 text-sm font-semibold text-[#16120D] hover:bg-[#E6AE7B] disabled:opacity-50"
               >
                 {savingProfile ? 'Saving...' : 'Save Profile'}
               </button>
@@ -1307,7 +1381,7 @@ export function UserDashboardPage() {
             <div>
               <label
                 htmlFor="approve-days"
-                className="block text-sm font-medium text-[#252B26] mb-1.5"
+                className="block text-sm font-medium text-[#F7F4EB] mb-1.5"
               >
                 Borrowing Duration (days)
               </label>
@@ -1318,16 +1392,16 @@ export function UserDashboardPage() {
                 max={90}
                 value={approveDays}
                 onChange={(e) => setApproveDays(Number(e.target.value))}
-                className="w-full rounded-[10px] border border-[#E8E7DF] px-3.5 py-2 text-sm text-[#252B26]"
+                className="w-full rounded-[10px] border border-[#E8DCC7]/22 bg-[#120E0A]/80 px-3.5 py-2 text-sm text-[#F7F4EB]"
               />
             </div>
           )}
           <div>
             <label
               htmlFor="approve-handover"
-              className="block text-sm font-medium text-[#252B26] mb-1.5"
+              className="block text-sm font-medium text-[#F7F4EB] mb-1.5"
             >
-              Safe Handover Instructions <span className="text-xs text-[#777D76]">(Shared only with requester)</span>
+              Safe Handover Instructions <span className="text-xs text-[#E8DCC7]/65">(Shared only with requester)</span>
             </label>
             <textarea
               id="approve-handover"
@@ -1336,7 +1410,7 @@ export function UserDashboardPage() {
               value={approveHandoverNote}
               onChange={(e) => setApproveHandoverNote(e.target.value)}
               placeholder="e.g., Let's meet at the Central Library main gate on Sunday at 11 AM."
-              className="w-full rounded-[10px] border border-[#E8E7DF] px-3.5 py-2 text-sm text-[#252B26]"
+              className="w-full rounded-[10px] border border-[#E8DCC7]/22 bg-[#120E0A]/80 px-3.5 py-2 text-sm text-[#F7F4EB] placeholder:text-[#E8DCC7]/45"
             />
           </div>
         </div>
@@ -1355,7 +1429,7 @@ export function UserDashboardPage() {
         <div>
           <label
             htmlFor="accept-ex-note"
-            className="block text-sm font-medium text-[#252B26] mb-1.5"
+            className="block text-sm font-medium text-[#F7F4EB] mb-1.5"
           >
             Handover Arrangement Note
           </label>
@@ -1366,7 +1440,7 @@ export function UserDashboardPage() {
             value={exchangeHandoverNote}
             onChange={(e) => setExchangeHandoverNote(e.target.value)}
             placeholder="Suggest a convenient public location and time to swap books."
-            className="w-full rounded-[10px] border border-[#E8E7DF] px-3.5 py-2 text-sm text-[#252B26]"
+            className="w-full rounded-[10px] border border-[#E8DCC7]/22 bg-[#120E0A]/80 px-3.5 py-2 text-sm text-[#F7F4EB] placeholder:text-[#E8DCC7]/45"
           />
         </div>
       </ConfirmDialog>

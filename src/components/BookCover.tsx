@@ -76,7 +76,7 @@ export function BookCover({
 
   return (
     <div
-      className={`relative aspect-[3/4] w-full overflow-hidden rounded-[12px] border border-[#E8E7DF] bg-[#E8DCC7] select-none ${className}`}
+      className={`relative aspect-[3/4] w-full overflow-hidden rounded-[12px] border border-[#E8DCC7]/20 bg-[#261E16] select-none ${className}`}
     >
       {showImage ? (
         <>

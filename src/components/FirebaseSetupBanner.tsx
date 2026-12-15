@@ -5,12 +5,12 @@ export function FirebaseSetupBanner() {
   if (isFirebaseConfigured) return null;
 
   return (
-    <div className="bg-[#FDF4EA] border-b border-[#E8DCC7] px-4 py-4">
-      <div className="mx-auto max-w-6xl flex items-start gap-3 text-sm text-[#252B26]">
-        <AlertCircle className="h-5 w-5 text-[#9B6334] shrink-0 mt-0.5" aria-hidden="true" />
+    <div className="bg-[#2B2014]/85 backdrop-blur-md border-b border-[#D99A63]/30 px-4 py-4">
+      <div className="mx-auto max-w-6xl flex items-start gap-3 text-sm text-[#F7F4EB]">
+        <AlertCircle className="h-5 w-5 text-[#D99A63] shrink-0 mt-0.5" aria-hidden="true" />
         <div>
           <p className="font-semibold">Firebase configuration required</p>
-          <p className="mt-1 text-[#5E5245] leading-relaxed">
+          <p className="mt-1 text-[#E8DCC7]/85 leading-relaxed">
             Pustaka requires a valid Firebase project to enable authentication, Firestore book records,
             and cover uploads. Copy <code className="font-mono text-xs">.env.example</code> to{' '}
             <code className="font-mono text-xs">.env</code> and fill in your{' '}

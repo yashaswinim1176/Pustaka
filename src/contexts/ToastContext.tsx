@@ -43,19 +43,19 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           <div
             key={toast.id}
             role="status"
-            className={`pointer-events-auto flex items-start gap-3 rounded-[14px] border px-4 py-3.5 shadow-lg bg-white text-[#252B26] transition-all duration-200 ${
+            className={`pointer-events-auto flex items-start gap-3 rounded-[14px] border px-4 py-3.5 shadow-xl bg-[#1A1510]/90 backdrop-blur-xl text-[#F7F4EB] transition-all duration-200 ${
               toast.tone === 'success'
-                ? 'border-[#6F9277]'
+                ? 'border-[#A7C9B0]/45'
                 : toast.tone === 'error'
-                  ? 'border-[#C75D52]'
-                  : 'border-[#E8E7DF]'
+                  ? 'border-[#F29B92]/50'
+                  : 'border-[#E8DCC7]/25'
             }`}
           >
             {toast.tone === 'success' && (
-              <CheckCircle2 className="h-5 w-5 text-[#244C3A] shrink-0 mt-0.5" aria-hidden="true" />
+              <CheckCircle2 className="h-5 w-5 text-[#A7C9B0] shrink-0 mt-0.5" aria-hidden="true" />
             )}
             {toast.tone === 'error' && (
-              <AlertCircle className="h-5 w-5 text-[#B4463B] shrink-0 mt-0.5" aria-hidden="true" />
+              <AlertCircle className="h-5 w-5 text-[#F29B92] shrink-0 mt-0.5" aria-hidden="true" />
             )}
             {toast.tone === 'info' && (
               <Info className="h-5 w-5 text-[#D99A63] shrink-0 mt-0.5" aria-hidden="true" />
@@ -65,7 +65,7 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
               type="button"
               onClick={() => dismiss(toast.id)}
               aria-label="Dismiss notification"
-              className="text-[#777D76] hover:text-[#252B26] p-1 -m-1 rounded-md transition-colors"
+              className="text-[#E8DCC7]/70 hover:text-[#F7F4EB] p-1 -m-1 rounded-md transition-colors"
             >
               <X className="h-4 w-4" />
             </button>

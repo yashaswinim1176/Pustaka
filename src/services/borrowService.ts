@@ -23,8 +23,42 @@ export interface CreateBorrowRequestInput {
   requestType: BorrowRequestType;
   borrowerId: string;
   borrowerName: string;
+  borrowerPhone?: string;
   borrowDays: number;
   note: string;
+}
+
+const CONTACT_TAG_REGEX = /\n?\[\[contact:([^\]]+)\]\]\s*$/;
+
+/**
+ * Returns true when a borrow is still unreturned past its due date or marked Overdue
+ * (i.e., owner has not clicked "Confirm Book Returned" yet).
+ */
+export function isBorrowOverdueOrUnreturned(req: BorrowRequest): boolean {
+  if (req.requestType !== 'borrow') return false;
+  if (req.requestStatus === 'Overdue') return true;
+  if (req.requestStatus === 'Active' && req.expectedReturnDate) {
+    return req.expectedReturnDate.toMillis() < Date.now();
+  }
+  return false;
+}
+
+/**
+ * Extracts the borrower's uploaded phone number from the borrow request record.
+ */
+export function getBorrowerContactPhone(req: BorrowRequest): string {
+  if (req.borrowerPhone && req.borrowerPhone.trim()) {
+    return req.borrowerPhone.trim();
+  }
+  const match = (req.note || '').match(CONTACT_TAG_REGEX);
+  return match ? match[1].trim() : '';
+}
+
+/**
+ * Strips any internal fallback contact metadata before displaying the reader's note.
+ */
+export function getVisibleBorrowNote(note: string): string {
+  return (note || '').replace(CONTACT_TAG_REGEX, '').trim();
 }
 
 export async function createBorrowRequest(input: CreateBorrowRequestInput): Promise<string> {
@@ -37,33 +71,58 @@ export async function createBorrowRequest(input: CreateBorrowRequestInput): Prom
 
   const requestId = generateSafeId(input.requestType === 'donation' ? 'don' : 'brw');
   const path = `borrowRequests/${requestId}`;
+  const cleanPhone =
+    input.requestType === 'borrow'
+      ? sanitizeString(input.borrowerPhone || '', SCHEMA_LIMITS.mobileMax)
+      : '';
+  const cleanNote = sanitizeString(input.note, SCHEMA_LIMITS.noteMax);
+
+  const days =
+    input.requestType === 'donation'
+      ? 0
+      : Math.max(7, Math.min(90, Math.round(input.borrowDays || input.book.defaultBorrowDays || 14)));
+
+  const basePayload = {
+    requestId,
+    bookId: input.book.bookId,
+    bookTitle: sanitizeString(input.book.title, SCHEMA_LIMITS.titleMax),
+    requestType: input.requestType,
+    borrowerId: input.borrowerId,
+    borrowerName: sanitizeString(input.borrowerName, SCHEMA_LIMITS.fullNameMax) || 'Community Reader',
+    ownerId: input.book.ownerId,
+    ownerName: sanitizeString(input.book.ownerName, SCHEMA_LIMITS.fullNameMax) || 'Book Owner',
+    requestStatus: 'Pending' as const,
+    note: cleanNote,
+    handoverDetails: '',
+    borrowDays: days,
+    requestDate: serverTimestamp(),
+    expectedReturnDate: null,
+    actualReturnDate: null,
+    approvedAt: null,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  };
 
   try {
-    const days =
-      input.requestType === 'donation'
-        ? 0
-        : Math.max(7, Math.min(90, Math.round(input.borrowDays || input.book.defaultBorrowDays || 14)));
-
-    await setDoc(doc(db, 'borrowRequests', requestId), {
-      requestId,
-      bookId: input.book.bookId,
-      bookTitle: sanitizeString(input.book.title, SCHEMA_LIMITS.titleMax),
-      requestType: input.requestType,
-      borrowerId: input.borrowerId,
-      borrowerName: sanitizeString(input.borrowerName, SCHEMA_LIMITS.fullNameMax) || 'Community Reader',
-      ownerId: input.book.ownerId,
-      ownerName: sanitizeString(input.book.ownerName, SCHEMA_LIMITS.fullNameMax) || 'Book Owner',
-      requestStatus: 'Pending',
-      note: sanitizeString(input.note, SCHEMA_LIMITS.noteMax),
-      handoverDetails: '',
-      borrowDays: days,
-      requestDate: serverTimestamp(),
-      expectedReturnDate: null,
-      actualReturnDate: null,
-      approvedAt: null,
-      createdAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    });
+    try {
+      await setDoc(doc(db, 'borrowRequests', requestId), {
+        ...basePayload,
+        borrowerPhone: cleanPhone,
+      });
+    } catch (innerErr) {
+      const msg = innerErr instanceof Error ? innerErr.message : String(innerErr);
+      if (!msg.includes('Missing or insufficient permissions') && !msg.includes('permission')) {
+        throw innerErr;
+      }
+      // Fallback for previously deployed strict 18-key rules: keep contact tag out of visible note UI
+      const tag = cleanPhone ? `\n[[contact:${cleanPhone}]]` : '';
+      const maxNoteLen = Math.max(0, SCHEMA_LIMITS.noteMax - tag.length);
+      const fallbackNote = cleanPhone ? `${cleanNote.slice(0, maxNoteLen)}${tag}` : cleanNote;
+      await setDoc(doc(db, 'borrowRequests', requestId), {
+        ...basePayload,
+        note: fallbackNote,
+      });
+    }
 
     void createNotification({
       userId: input.book.ownerId,
@@ -80,6 +139,43 @@ export async function createBorrowRequest(input: CreateBorrowRequestInput): Prom
     return requestId;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, path);
+  }
+}
+
+/**
+ * Best-effort sync of a borrower's updated profile phone number to open borrow requests.
+ */
+export async function syncBorrowerPhoneToOpenRequests(
+  borrowerId: string,
+  mobileNumber: string
+): Promise<void> {
+  const cleanPhone = sanitizeString(mobileNumber, SCHEMA_LIMITS.mobileMax);
+  if (!cleanPhone) return;
+  try {
+    const q = query(
+      collection(db, 'borrowRequests'),
+      where('borrowerId', '==', borrowerId),
+      limit(50)
+    );
+    const snap = await getDocs(q);
+    const openDocs = snap.docs.filter((d) => {
+      const data = d.data() as BorrowRequest;
+      return (
+        data.requestType === 'borrow' &&
+        ['Pending', 'Approved', 'Active', 'Overdue'].includes(data.requestStatus) &&
+        data.borrowerPhone !== cleanPhone
+      );
+    });
+    await Promise.all(
+      openDocs.map((d) =>
+        updateDoc(d.ref, {
+          borrowerPhone: cleanPhone,
+          updatedAt: serverTimestamp(),
+        }).catch(() => {})
+      )
+    );
+  } catch {
+    // Non-blocking sync
   }
 }
 

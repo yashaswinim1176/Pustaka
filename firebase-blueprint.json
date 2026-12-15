@@ -271,6 +271,10 @@
           "minLength": 1,
           "maxLength": 120
         },
+        "borrowerPhone": {
+          "type": "string",
+          "maxLength": 20
+        },
         "ownerId": {
           "type": "string",
           "minLength": 1,

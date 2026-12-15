@@ -77,7 +77,7 @@ export const BOOTSTRAPPED_ADMIN_EMAIL = 'npmahadevappa@gmail.com';
 async function testConnection() {
   if (!isFirebaseConfigured || !dbInstance) return;
   try {
-    await getDocFromServer(doc(dbInstance, 'test', 'connection'));
+    await getDocFromServer(doc(dbInstance, 'communityStats', 'summary'));
   } catch (error) {
     if (error instanceof Error && error.message.includes('the client is offline')) {
       console.error('Please check your Firebase configuration. Firestore client is offline.');

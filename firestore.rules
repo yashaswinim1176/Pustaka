@@ -144,10 +144,11 @@ service cloud.firestore {
         ])
         && data.keys().hasOnly([
           'requestId', 'bookId', 'bookTitle', 'requestType', 'borrowerId',
-          'borrowerName', 'ownerId', 'ownerName', 'requestStatus', 'note',
+          'borrowerName', 'borrowerPhone', 'ownerId', 'ownerName', 'requestStatus', 'note',
           'handoverDetails', 'borrowDays', 'requestDate', 'expectedReturnDate',
           'actualReturnDate', 'approvedAt', 'createdAt', 'updatedAt'
         ])
+        && (!('borrowerPhone' in data) || (data.borrowerPhone is string && data.borrowerPhone.size() <= 20))
         && isValidId(data.requestId)
         && isValidId(data.bookId)
         && data.bookTitle is string && data.bookTitle.size() >= 1 && data.bookTitle.size() <= 200
@@ -477,6 +478,13 @@ service cloud.firestore {
                 && incoming().diff(existing()).affectedKeys().hasOnly([
                   'requestStatus', 'actualReturnDate', 'updatedAt'
                 ])
+              )
+              ||
+              // Action 5: Borrower syncs updated phone number on their active/pending request
+              (
+                existing().borrowerId == request.auth.uid
+                && incoming().requestStatus == existing().requestStatus
+                && incoming().diff(existing()).affectedKeys().hasOnly(['borrowerPhone', 'updatedAt'])
               )
             )
           )

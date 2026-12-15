@@ -30,16 +30,16 @@ export function Navbar() {
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-[#F7F4EB]/95 backdrop-blur-sm border-b border-[#E8E7DF]">
+    <header className="sticky top-0 z-40 bg-[#14100B]/68 backdrop-blur-md border-b border-[#E8DCC7]/15">
       <div className="mx-auto max-w-6xl px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
         {/* Zone 1: Brand wordmark */}
         <Link
           to="/"
           onClick={() => setMobileOpen(false)}
-          className="inline-flex items-center gap-2.5 text-[#244C3A] whitespace-nowrap shrink-0"
+          className="inline-flex items-center gap-2.5 text-[#A7C9B0] whitespace-nowrap shrink-0"
         >
-          <BookOpen className="h-5 w-5 text-[#244C3A]" aria-hidden="true" />
-          <span className="font-editorial text-xl font-bold tracking-tight text-[#252B26]">
+          <BookOpen className="h-5 w-5 text-[#D99A63]" aria-hidden="true" />
+          <span className="font-editorial text-xl font-bold tracking-tight text-[#F7F4EB]">
             Pustaka
           </span>
         </Link>
@@ -57,8 +57,8 @@ export function Navbar() {
               className={({ isActive }) =>
                 `whitespace-nowrap shrink-0 py-1 border-b-2 transition-colors ${
                   isActive
-                    ? 'text-[#244C3A] border-[#244C3A]'
-                    : 'text-[#777D76] border-transparent hover:text-[#252B26]'
+                    ? 'text-[#F7F4EB] border-[#D99A63]'
+                    : 'text-[#E8DCC7]/75 border-transparent hover:text-[#F7F4EB]'
                 }`
               }
             >
@@ -75,7 +75,7 @@ export function Navbar() {
                 to="/dashboard"
                 className={({ isActive }) =>
                   `text-sm font-medium whitespace-nowrap shrink-0 transition-colors ${
-                    isActive ? 'text-[#244C3A]' : 'text-[#252B26] hover:text-[#244C3A]'
+                    isActive ? 'text-[#D99A63]' : 'text-[#F7F4EB] hover:text-[#D99A63]'
                   }`
                 }
               >
@@ -86,7 +86,7 @@ export function Navbar() {
                   to="/admin"
                   className={({ isActive }) =>
                     `inline-flex items-center gap-1 text-sm font-medium whitespace-nowrap shrink-0 transition-colors ${
-                      isActive ? 'text-[#244C3A]' : 'text-[#777D76] hover:text-[#252B26]'
+                      isActive ? 'text-[#D99A63]' : 'text-[#E8DCC7]/80 hover:text-[#F7F4EB]'
                     }`
                   }
                 >
@@ -96,14 +96,14 @@ export function Navbar() {
               )}
               <Link
                 to="/dashboard?tab=profile"
-                className="text-sm font-medium text-[#777D76] hover:text-[#252B26] whitespace-nowrap shrink-0 transition-colors"
+                className="text-sm font-medium text-[#E8DCC7]/80 hover:text-[#F7F4EB] whitespace-nowrap shrink-0 transition-colors"
               >
                 Profile
               </Link>
               <button
                 type="button"
                 onClick={handleLogout}
-                className="inline-flex items-center gap-1.5 rounded-[12px] border border-[#244C3A] px-3.5 py-2 text-sm font-medium text-[#244C3A] hover:bg-[#244C3A] hover:text-white transition-colors whitespace-nowrap shrink-0"
+                className="inline-flex items-center gap-1.5 rounded-[12px] border border-[#E8DCC7]/45 bg-[#16120D]/45 px-3.5 py-2 text-sm font-medium text-[#F7F4EB] hover:bg-[#D99A63] hover:text-[#16120D] hover:border-[#D99A63] transition-colors whitespace-nowrap shrink-0"
               >
                 <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                 Logout
@@ -113,13 +113,13 @@ export function Navbar() {
             <>
               <Link
                 to="/auth?mode=login"
-                className="text-sm font-medium text-[#252B26] hover:text-[#244C3A] transition-colors whitespace-nowrap shrink-0"
+                className="text-sm font-medium text-[#E8DCC7] hover:text-[#F7F4EB] transition-colors whitespace-nowrap shrink-0"
               >
                 Login
               </Link>
               <Link
                 to="/auth?mode=register"
-                className="rounded-[12px] bg-[#244C3A] px-4 py-2 text-sm font-medium text-white hover:bg-[#1B3A2C] transition-colors whitespace-nowrap shrink-0"
+                className="rounded-[12px] bg-[#D99A63] border border-[#F7F4EB]/25 px-4 py-2 text-sm font-semibold text-[#16120D] hover:bg-[#E6AE7B] transition-colors whitespace-nowrap shrink-0"
               >
                 Get Started
               </Link>
@@ -133,7 +133,7 @@ export function Navbar() {
           onClick={() => setMobileOpen((v) => !v)}
           aria-expanded={mobileOpen}
           aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
-          className="md:hidden inline-flex items-center justify-center h-11 w-11 rounded-[12px] text-[#252B26] hover:bg-[#E8DCC7]/60 transition-colors"
+          className="md:hidden inline-flex items-center justify-center h-11 w-11 rounded-[12px] text-[#F7F4EB] hover:bg-white/10 transition-colors"
         >
           {mobileOpen ? <X className="h-5 w-5" /> : <Menu className="h-5 w-5" />}
         </button>
@@ -141,7 +141,7 @@ export function Navbar() {
 
       {/* Mobile menu drawer */}
       {mobileOpen && (
-        <div className="md:hidden border-t border-[#E8E7DF] bg-[#F7F4EB] px-4 py-4 space-y-1">
+        <div className="md:hidden border-t border-[#E8DCC7]/15 bg-[#14100B]/92 backdrop-blur-lg px-4 py-4 space-y-1">
           {NAV_LINKS.map((item) => (
             <NavLink
               key={item.to}
@@ -151,8 +151,8 @@ export function Navbar() {
               className={({ isActive }) =>
                 `block rounded-[12px] px-4 py-3 text-base font-medium transition-colors ${
                   isActive
-                    ? 'bg-white text-[#244C3A] border border-[#E8E7DF]'
-                    : 'text-[#252B26] hover:bg-white/70'
+                    ? 'bg-white/10 text-[#D99A63] border border-[#E8DCC7]/20'
+                    : 'text-[#F7F4EB] hover:bg-white/5'
                 }`
               }
             >
@@ -160,13 +160,13 @@ export function Navbar() {
             </NavLink>
           ))}
 
-          <div className="pt-3 mt-3 border-t border-[#E8E7DF] space-y-2">
+          <div className="pt-3 mt-3 border-t border-[#E8DCC7]/15 space-y-2">
             {user ? (
               <>
                 <Link
                   to="/dashboard"
                   onClick={() => setMobileOpen(false)}
-                  className="flex items-center justify-between rounded-[12px] bg-[#244C3A] px-4 py-3 text-base font-medium text-white"
+                  className="flex items-center justify-between rounded-[12px] bg-[#D99A63] px-4 py-3 text-base font-semibold text-[#16120D]"
                 >
                   <span>Dashboard</span>
                   {unreadNotificationsCount > 0 && (
@@ -177,24 +177,24 @@ export function Navbar() {
                   <Link
                     to="/admin"
                     onClick={() => setMobileOpen(false)}
-                    className="flex items-center gap-2 rounded-[12px] bg-white border border-[#E8E7DF] px-4 py-3 text-base font-medium text-[#252B26]"
+                    className="flex items-center gap-2 rounded-[12px] bg-white/10 border border-[#E8DCC7]/20 px-4 py-3 text-base font-medium text-[#F7F4EB]"
                   >
-                    <Shield className="h-4 w-4 text-[#244C3A]" aria-hidden="true" />
+                    <Shield className="h-4 w-4 text-[#D99A63]" aria-hidden="true" />
                     Admin Dashboard
                   </Link>
                 )}
                 <Link
                   to="/dashboard?tab=profile"
                   onClick={() => setMobileOpen(false)}
-                  className="flex items-center gap-2 rounded-[12px] px-4 py-3 text-base font-medium text-[#252B26] hover:bg-white/70"
+                  className="flex items-center gap-2 rounded-[12px] px-4 py-3 text-base font-medium text-[#F7F4EB] hover:bg-white/5"
                 >
-                  <UserIcon className="h-4 w-4 text-[#6F9277]" aria-hidden="true" />
+                  <UserIcon className="h-4 w-4 text-[#A7C9B0]" aria-hidden="true" />
                   Profile
                 </Link>
                 <button
                   type="button"
                   onClick={handleLogout}
-                  className="w-full flex items-center gap-2 rounded-[12px] border border-[#E8E7DF] bg-white px-4 py-3 text-base font-medium text-[#B4463B]"
+                  className="w-full flex items-center gap-2 rounded-[12px] border border-[#F29B92]/35 bg-[#4A1C18]/50 px-4 py-3 text-base font-medium text-[#F29B92]"
                 >
                   <LogOut className="h-4 w-4" aria-hidden="true" />
                   Logout
@@ -205,14 +205,14 @@ export function Navbar() {
                 <Link
                   to="/auth?mode=login"
                   onClick={() => setMobileOpen(false)}
-                  className="flex items-center justify-center rounded-[12px] border border-[#244C3A] px-4 py-3 text-sm font-medium text-[#244C3A]"
+                  className="flex items-center justify-center rounded-[12px] border border-[#E8DCC7]/45 px-4 py-3 text-sm font-medium text-[#F7F4EB]"
                 >
                   Login
                 </Link>
                 <Link
                   to="/auth?mode=register"
                   onClick={() => setMobileOpen(false)}
-                  className="flex items-center justify-center rounded-[12px] bg-[#244C3A] px-4 py-3 text-sm font-medium text-white"
+                  className="flex items-center justify-center rounded-[12px] bg-[#D99A63] px-4 py-3 text-sm font-semibold text-[#16120D]"
                 >
                   Get Started
                 </Link>

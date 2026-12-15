@@ -223,7 +223,7 @@ export function DonateBookPage() {
 
   if (!authReady || loadingExisting) {
     return (
-      <section className="mx-auto max-w-4xl px-4 sm:px-6 py-16 text-center text-sm text-[#777D76]">
+      <section className="mx-auto max-w-4xl px-4 sm:px-6 py-16 text-center text-sm text-[#E8DCC7]/80">
         Loading form...
       </section>
     );
@@ -232,24 +232,24 @@ export function DonateBookPage() {
   if (!user) {
     return (
       <section className="mx-auto max-w-4xl px-4 sm:px-6 py-16">
-        <div className="rounded-[18px] border border-[#E8E7DF] bg-white p-8 sm:p-12 text-center">
-          <h1 className="font-editorial text-3xl font-semibold text-[#252B26]">
+        <div className="rounded-[18px] border border-[#E8DCC7]/22 bg-[#16120D]/68 backdrop-blur-md p-8 sm:p-12 text-center shadow-2xl shadow-black/35">
+          <h1 className="font-editorial text-3xl font-semibold text-[#F7F4EB]">
             Share a Book with Your Community
           </h1>
-          <p className="mt-3 text-sm sm:text-base text-[#777D76] max-w-md mx-auto leading-relaxed">
+          <p className="mt-3 text-sm sm:text-base text-[#E8DCC7]/80 max-w-md mx-auto leading-relaxed">
             Sign in or create a free Pustaka account to donate, lend, or exchange books with
             readers across India.
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <Link
               to="/auth?mode=register"
-              className="rounded-[12px] bg-[#244C3A] px-6 py-3 text-sm font-medium text-white hover:bg-[#1B3A2C]"
+              className="rounded-[12px] bg-[#D99A63] border border-[#F7F4EB]/25 px-6 py-3 text-sm font-semibold text-[#16120D] hover:bg-[#E6AE7B]"
             >
               Get Started Free
             </Link>
             <Link
               to="/auth?mode=login"
-              className="rounded-[12px] border border-[#244C3A] px-6 py-3 text-sm font-medium text-[#244C3A] hover:bg-[#F7F4EB]"
+              className="rounded-[12px] border border-[#E8DCC7]/55 bg-[#16120D]/45 px-6 py-3 text-sm font-medium text-[#F7F4EB] hover:bg-[#D99A63] hover:text-[#16120D] hover:border-[#D99A63]"
             >
               Sign In
             </Link>
@@ -263,23 +263,23 @@ export function DonateBookPage() {
 
   return (
     <section className="mx-auto max-w-6xl px-4 sm:px-6 py-10 lg:py-14">
-      <div className="pb-8 border-b border-[#E8E7DF]">
+      <div className="pb-8 border-b border-[#E8DCC7]/20">
         {editBookId && (
           <Link
             to={`/books/${editBookId}`}
-            className="inline-flex items-center gap-1.5 text-sm text-[#777D76] hover:text-[#244C3A] mb-3"
+            className="inline-flex items-center gap-1.5 text-sm text-[#E8DCC7]/75 hover:text-[#F7F4EB] mb-3"
           >
             <ArrowLeft className="h-4 w-4" aria-hidden="true" />
             Back to Book Details
           </Link>
         )}
-        <p className="text-xs font-medium tracking-widest uppercase text-[#6F9277]">
+        <p className="text-xs font-medium tracking-widest uppercase text-[#D99A63]">
           {editBookId ? 'Update Listing' : 'Pass Knowledge Forward'}
         </p>
-        <h1 className="mt-2 font-editorial text-3xl sm:text-4xl font-semibold text-[#252B26]">
+        <h1 className="mt-2 font-editorial text-3xl sm:text-4xl font-semibold text-[#F7F4EB] drop-shadow-[0_2px_10px_rgba(0,0,0,0.45)]">
           {editBookId ? 'Edit Your Book Listing' : 'Donate or Share a Book'}
         </h1>
-        <p className="mt-2 text-sm text-[#777D76] max-w-2xl">
+        <p className="mt-2 text-sm text-[#E8DCC7]/85 max-w-2xl">
           Fill in the book details below. Your phone number and street address are never shown
           publicly—only your city and state appear on the listing.
         </p>
@@ -289,12 +289,12 @@ export function DonateBookPage() {
         <form
           onSubmit={handleSubmit}
           noValidate
-          className="lg:col-span-8 bg-white rounded-[18px] border border-[#E8E7DF] p-6 sm:p-8 space-y-6"
+          className="lg:col-span-8 bg-[#16120D]/68 backdrop-blur-md rounded-[18px] border border-[#E8DCC7]/22 p-6 sm:p-8 space-y-6 shadow-xl shadow-black/30"
         >
           {formError && (
             <div
               role="alert"
-              className="rounded-[12px] border border-[#E2B5B0] bg-[#FDF5F4] px-4 py-3 text-sm text-[#8F2F25]"
+              className="rounded-[12px] border border-[#F29B92]/40 bg-[#4A1C18]/75 px-4 py-3 text-sm text-[#FDE8E6]"
             >
               {formError}
             </div>
@@ -302,8 +302,8 @@ export function DonateBookPage() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
             <div className="sm:col-span-2">
-              <label htmlFor="book-title" className="block text-sm font-medium text-[#252B26] mb-1.5">
-                Book Title <span className="text-[#B4463B]">*</span>
+              <label htmlFor="book-title" className="block text-sm font-medium text-[#F7F4EB] mb-1.5">
+                Book Title <span className="text-[#F29B92]">*</span>
               </label>
               <input
                 id="book-title"
@@ -313,13 +313,13 @@ export function DonateBookPage() {
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
                 placeholder="e.g., Concepts of Physics — Volume 1"
-                className="w-full rounded-[12px] border border-[#E8E7DF] px-4 py-3 text-sm text-[#252B26] focus:border-[#244C3A] focus:outline-none"
+                className="w-full rounded-[12px] border border-[#E8DCC7]/22 bg-[#120E0A]/75 px-4 py-3 text-sm text-[#F7F4EB] placeholder:text-[#E8DCC7]/45 focus:border-[#A7C9B0] focus:outline-none"
               />
             </div>
 
             <div>
-              <label htmlFor="book-author" className="block text-sm font-medium text-[#252B26] mb-1.5">
-                Author <span className="text-[#B4463B]">*</span>
+              <label htmlFor="book-author" className="block text-sm font-medium text-[#F7F4EB] mb-1.5">
+                Author <span className="text-[#F29B92]">*</span>
               </label>
               <input
                 id="book-author"
@@ -329,13 +329,13 @@ export function DonateBookPage() {
                 value={author}
                 onChange={(e) => setAuthor(e.target.value)}
                 placeholder="e.g., H. C. Verma"
-                className="w-full rounded-[12px] border border-[#E8E7DF] px-4 py-3 text-sm text-[#252B26] focus:border-[#244C3A] focus:outline-none"
+                className="w-full rounded-[12px] border border-[#E8DCC7]/22 bg-[#120E0A]/75 px-4 py-3 text-sm text-[#F7F4EB] placeholder:text-[#E8DCC7]/45 focus:border-[#A7C9B0] focus:outline-none"
               />
             </div>
 
             <div>
-              <label htmlFor="book-isbn" className="block text-sm font-medium text-[#252B26] mb-1.5">
-                ISBN <span className="text-xs text-[#777D76]">(Optional)</span>
+              <label htmlFor="book-isbn" className="block text-sm font-medium text-[#F7F4EB] mb-1.5">
+                ISBN <span className="text-xs text-[#E8DCC7]/65">(Optional)</span>
               </label>
               <input
                 id="book-isbn"
@@ -344,19 +344,19 @@ export function DonateBookPage() {
                 value={isbn}
                 onChange={(e) => setIsbn(e.target.value)}
                 placeholder="e.g., 978-8177091878"
-                className="w-full rounded-[12px] border border-[#E8E7DF] px-4 py-3 text-sm text-[#252B26] focus:border-[#244C3A] focus:outline-none"
+                className="w-full rounded-[12px] border border-[#E8DCC7]/22 bg-[#120E0A]/75 px-4 py-3 text-sm text-[#F7F4EB] placeholder:text-[#E8DCC7]/45 focus:border-[#A7C9B0] focus:outline-none"
               />
             </div>
 
             <div>
-              <label htmlFor="book-category" className="block text-sm font-medium text-[#252B26] mb-1.5">
-                Category <span className="text-[#B4463B]">*</span>
+              <label htmlFor="book-category" className="block text-sm font-medium text-[#F7F4EB] mb-1.5">
+                Category <span className="text-[#F29B92]">*</span>
               </label>
               <select
                 id="book-category"
                 value={category}
                 onChange={(e) => setCategory(e.target.value as BookCategory)}
-                className="w-full rounded-[12px] border border-[#E8E7DF] bg-white px-3.5 py-3 text-sm text-[#252B26] focus:border-[#244C3A] focus:outline-none"
+                className="w-full rounded-[12px] border border-[#E8DCC7]/22 bg-[#120E0A]/75 px-3.5 py-3 text-sm text-[#F7F4EB] focus:border-[#A7C9B0] focus:outline-none [color-scheme:dark]"
               >
                 {BOOK_CATEGORIES.map((c) => (
                   <option key={c} value={c}>
@@ -367,14 +367,14 @@ export function DonateBookPage() {
             </div>
 
             <div>
-              <label htmlFor="book-condition" className="block text-sm font-medium text-[#252B26] mb-1.5">
-                Book Condition <span className="text-[#B4463B]">*</span>
+              <label htmlFor="book-condition" className="block text-sm font-medium text-[#F7F4EB] mb-1.5">
+                Book Condition <span className="text-[#F29B92]">*</span>
               </label>
               <select
                 id="book-condition"
                 value={condition}
                 onChange={(e) => setCondition(e.target.value as BookCondition)}
-                className="w-full rounded-[12px] border border-[#E8E7DF] bg-white px-3.5 py-3 text-sm text-[#252B26] focus:border-[#244C3A] focus:outline-none"
+                className="w-full rounded-[12px] border border-[#E8DCC7]/22 bg-[#120E0A]/75 px-3.5 py-3 text-sm text-[#F7F4EB] focus:border-[#A7C9B0] focus:outline-none [color-scheme:dark]"
               >
                 {BOOK_CONDITIONS.map((c) => (
                   <option key={c} value={c}>
@@ -387,9 +387,9 @@ export function DonateBookPage() {
             <div className="sm:col-span-2">
               <label
                 htmlFor="book-description"
-                className="block text-sm font-medium text-[#252B26] mb-1.5"
+                className="block text-sm font-medium text-[#F7F4EB] mb-1.5"
               >
-                Description <span className="text-[#B4463B]">*</span>
+                Description <span className="text-[#F29B92]">*</span>
               </label>
               <textarea
                 id="book-description"
@@ -399,19 +399,19 @@ export function DonateBookPage() {
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 placeholder="Briefly describe the edition, topics covered, and who would find this book helpful."
-                className="w-full rounded-[12px] border border-[#E8E7DF] px-4 py-3 text-sm text-[#252B26] focus:border-[#244C3A] focus:outline-none"
+                className="w-full rounded-[12px] border border-[#E8DCC7]/22 bg-[#120E0A]/75 px-4 py-3 text-sm text-[#F7F4EB] placeholder:text-[#E8DCC7]/45 focus:border-[#A7C9B0] focus:outline-none"
               />
             </div>
 
             <div>
-              <label htmlFor="book-sharing" className="block text-sm font-medium text-[#252B26] mb-1.5">
-                Sharing Type <span className="text-[#B4463B]">*</span>
+              <label htmlFor="book-sharing" className="block text-sm font-medium text-[#F7F4EB] mb-1.5">
+                Sharing Type <span className="text-[#F29B92]">*</span>
               </label>
               <select
                 id="book-sharing"
                 value={sharingType}
                 onChange={(e) => setSharingType(e.target.value as SharingType)}
-                className="w-full rounded-[12px] border border-[#E8E7DF] bg-white px-3.5 py-3 text-sm text-[#252B26] focus:border-[#244C3A] focus:outline-none"
+                className="w-full rounded-[12px] border border-[#E8DCC7]/22 bg-[#120E0A]/75 px-3.5 py-3 text-sm text-[#F7F4EB] focus:border-[#A7C9B0] focus:outline-none [color-scheme:dark]"
               >
                 {SHARING_TYPES.map((t) => (
                   <option key={t} value={t}>
@@ -425,7 +425,7 @@ export function DonateBookPage() {
               <div>
                 <label
                   htmlFor="book-borrow-days"
-                  className="block text-sm font-medium text-[#252B26] mb-1.5"
+                  className="block text-sm font-medium text-[#F7F4EB] mb-1.5"
                 >
                   Suggested Borrow Period (days)
                 </label>
@@ -433,7 +433,7 @@ export function DonateBookPage() {
                   id="book-borrow-days"
                   value={defaultBorrowDays}
                   onChange={(e) => setDefaultBorrowDays(Number(e.target.value))}
-                  className="w-full rounded-[12px] border border-[#E8E7DF] bg-white px-3.5 py-3 text-sm text-[#252B26] focus:border-[#244C3A] focus:outline-none"
+                  className="w-full rounded-[12px] border border-[#E8DCC7]/22 bg-[#120E0A]/75 px-3.5 py-3 text-sm text-[#F7F4EB] focus:border-[#A7C9B0] focus:outline-none [color-scheme:dark]"
                 >
                   <option value={7}>7 days</option>
                   <option value={14}>14 days</option>
@@ -447,20 +447,20 @@ export function DonateBookPage() {
           </div>
 
           {/* Location Fields */}
-          <div className="pt-4 border-t border-[#E8E7DF]">
-            <h2 className="font-sans text-sm font-semibold text-[#252B26] mb-4">
+          <div className="pt-4 border-t border-[#E8DCC7]/18">
+            <h2 className="font-sans text-sm font-semibold text-[#F7F4EB] mb-4">
               General Handover Location (India)
             </h2>
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label htmlFor="book-state" className="block text-sm font-medium text-[#252B26] mb-1.5">
-                  State / UT <span className="text-[#B4463B]">*</span>
+                <label htmlFor="book-state" className="block text-sm font-medium text-[#F7F4EB] mb-1.5">
+                  State / UT <span className="text-[#F29B92]">*</span>
                 </label>
                 <select
                   id="book-state"
                   value={stateName}
                   onChange={(e) => setStateName(e.target.value)}
-                  className="w-full rounded-[12px] border border-[#E8E7DF] bg-white px-3.5 py-3 text-sm text-[#252B26] focus:border-[#244C3A] focus:outline-none"
+                  className="w-full rounded-[12px] border border-[#E8DCC7]/22 bg-[#120E0A]/75 px-3.5 py-3 text-sm text-[#F7F4EB] focus:border-[#A7C9B0] focus:outline-none [color-scheme:dark]"
                 >
                   {INDIAN_STATES_AND_UTS.map((s) => (
                     <option key={s} value={s}>
@@ -471,8 +471,8 @@ export function DonateBookPage() {
               </div>
 
               <div>
-                <label htmlFor="book-city" className="block text-sm font-medium text-[#252B26] mb-1.5">
-                  City / District <span className="text-[#B4463B]">*</span>
+                <label htmlFor="book-city" className="block text-sm font-medium text-[#F7F4EB] mb-1.5">
+                  City / District <span className="text-[#F29B92]">*</span>
                 </label>
                 <input
                   id="book-city"
@@ -482,7 +482,7 @@ export function DonateBookPage() {
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
                   placeholder="e.g., Mysuru"
-                  className="w-full rounded-[12px] border border-[#E8E7DF] px-4 py-3 text-sm text-[#252B26] focus:border-[#244C3A] focus:outline-none"
+                  className="w-full rounded-[12px] border border-[#E8DCC7]/22 bg-[#120E0A]/75 px-4 py-3 text-sm text-[#F7F4EB] placeholder:text-[#E8DCC7]/45 focus:border-[#A7C9B0] focus:outline-none"
                 />
                 <datalist id="donate-city-suggestions">
                   {suggestedCities.map((c) => (
@@ -492,8 +492,8 @@ export function DonateBookPage() {
               </div>
 
               <div>
-                <label htmlFor="book-pincode" className="block text-sm font-medium text-[#252B26] mb-1.5">
-                  PIN Code <span className="text-xs text-[#777D76]">(Optional)</span>
+                <label htmlFor="book-pincode" className="block text-sm font-medium text-[#F7F4EB] mb-1.5">
+                  PIN Code <span className="text-xs text-[#E8DCC7]/65">(Optional)</span>
                 </label>
                 <input
                   id="book-pincode"
@@ -503,17 +503,17 @@ export function DonateBookPage() {
                   value={pincode}
                   onChange={(e) => setPincode(e.target.value.replace(/\D/g, '').slice(0, 6))}
                   placeholder="e.g., 560001"
-                  className="w-full rounded-[12px] border border-[#E8E7DF] px-4 py-3 text-sm text-[#252B26] focus:border-[#244C3A] focus:outline-none"
+                  className="w-full rounded-[12px] border border-[#E8DCC7]/22 bg-[#120E0A]/75 px-4 py-3 text-sm text-[#F7F4EB] placeholder:text-[#E8DCC7]/45 focus:border-[#A7C9B0] focus:outline-none"
                 />
               </div>
             </div>
           </div>
 
           {/* Cover Upload & Presets */}
-          <div className="pt-4 border-t border-[#E8E7DF] space-y-4">
-            <h2 className="font-sans text-sm font-semibold text-[#252B26]">Book Cover Image</h2>
+          <div className="pt-4 border-t border-[#E8DCC7]/18 space-y-4">
+            <h2 className="font-sans text-sm font-semibold text-[#F7F4EB]">Book Cover Image</h2>
             <div className="flex flex-wrap items-center gap-3">
-              <label className="inline-flex cursor-pointer items-center gap-2 rounded-[12px] border border-[#244C3A] px-4 py-2.5 text-sm font-medium text-[#244C3A] hover:bg-[#F7F4EB] transition-colors">
+              <label className="inline-flex cursor-pointer items-center gap-2 rounded-[12px] border border-[#E8DCC7]/50 bg-[#16120D]/45 px-4 py-2.5 text-sm font-medium text-[#F7F4EB] hover:bg-[#D99A63] hover:text-[#16120D] hover:border-[#D99A63] transition-colors">
                 <Upload className="h-4 w-4" aria-hidden="true" />
                 {uploadingCover ? 'Uploading...' : 'Upload Book Cover'}
                 <input
@@ -524,11 +524,11 @@ export function DonateBookPage() {
                   className="sr-only"
                 />
               </label>
-              <span className="text-xs text-[#777D76]">JPG, PNG, or WebP · max 2 MB</span>
+              <span className="text-xs text-[#E8DCC7]/70">JPG, PNG, or WebP · max 2 MB</span>
             </div>
 
             <div>
-              <p className="text-xs text-[#777D76] mb-2">
+              <p className="text-xs text-[#E8DCC7]/75 mb-2">
                 Or select an archival cover style:
               </p>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
@@ -539,8 +539,8 @@ export function DonateBookPage() {
                     onClick={() => setCoverImageUrl(preset.url)}
                     className={`rounded-[10px] border px-3 py-2 text-xs font-medium text-left transition-colors ${
                       coverImageUrl === preset.url
-                        ? 'border-[#244C3A] bg-[#F7F4EB] text-[#244C3A]'
-                        : 'border-[#E8E7DF] text-[#777D76] hover:text-[#252B26]'
+                        ? 'border-[#D99A63] bg-[#D99A63]/20 text-[#F7F4EB]'
+                        : 'border-[#E8DCC7]/20 text-[#E8DCC7]/75 hover:text-[#F7F4EB] hover:bg-white/5'
                     }`}
                   >
                     <ImageIcon className="h-3.5 w-3.5 mb-1 inline-block mr-1.5" aria-hidden="true" />
@@ -551,17 +551,17 @@ export function DonateBookPage() {
             </div>
           </div>
 
-          <div className="pt-4 flex flex-wrap items-center justify-end gap-3 border-t border-[#E8E7DF]">
+          <div className="pt-4 flex flex-wrap items-center justify-end gap-3 border-t border-[#E8DCC7]/18">
             <Link
               to={editBookId ? `/books/${editBookId}` : '/explore'}
-              className="rounded-[12px] border border-[#E8E7DF] px-5 py-3 text-sm font-medium text-[#252B26] hover:bg-[#F7F4EB] transition-colors"
+              className="rounded-[12px] border border-[#E8DCC7]/25 px-5 py-3 text-sm font-medium text-[#F7F4EB] hover:bg-white/10 transition-colors"
             >
               Cancel
             </Link>
             <button
               type="submit"
               disabled={submitting || uploadingCover}
-              className="rounded-[12px] bg-[#244C3A] px-6 py-3 text-sm font-medium text-white hover:bg-[#1B3A2C] transition-colors disabled:opacity-50"
+              className="rounded-[12px] bg-[#D99A63] border border-[#F7F4EB]/25 px-6 py-3 text-sm font-semibold text-[#16120D] hover:bg-[#E6AE7B] transition-colors disabled:opacity-50"
             >
               {submitting
                 ? 'Saving...'
@@ -574,8 +574,8 @@ export function DonateBookPage() {
 
         {/* Live Card Preview */}
         <aside className="lg:col-span-4 lg:sticky lg:top-24">
-          <div className="rounded-[18px] border border-[#E8E7DF] bg-white p-5">
-            <p className="text-xs font-medium tracking-widest uppercase text-[#6F9277] mb-4">
+          <div className="rounded-[18px] border border-[#E8DCC7]/20 bg-[#16120D]/68 backdrop-blur-md p-5 shadow-xl shadow-black/30">
+            <p className="text-xs font-medium tracking-widest uppercase text-[#D99A63] mb-4">
               Live Shelf Preview
             </p>
             <BookCover
@@ -585,16 +585,16 @@ export function DonateBookPage() {
               coverImageUrl={coverImageUrl}
             />
             <div className="mt-4">
-              <p className="text-xs text-[#777D76]">
+              <p className="text-xs text-[#E8DCC7]/75">
                 {category} · {condition}
               </p>
-              <p className="mt-1 font-editorial text-lg font-semibold text-[#252B26] line-clamp-2">
+              <p className="mt-1 font-editorial text-lg font-semibold text-[#F7F4EB] line-clamp-2">
                 {title || 'Your Book Title'}
               </p>
-              <p className="mt-0.5 text-sm text-[#777D76]">
+              <p className="mt-0.5 text-sm text-[#E8DCC7]/80">
                 by {author || 'Author Name'}
               </p>
-              <p className="mt-3 pt-3 border-t border-[#E8E7DF] text-xs text-[#777D76]">
+              <p className="mt-3 pt-3 border-t border-[#E8DCC7]/15 text-xs text-[#E8DCC7]/75">
                 {city || 'City'}, {stateName} · {sharingType}
               </p>
             </div>

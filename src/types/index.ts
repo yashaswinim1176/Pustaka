@@ -108,6 +108,7 @@ export interface BorrowRequest {
   requestType: BorrowRequestType;
   borrowerId: string;
   borrowerName: string;
+  borrowerPhone?: string;
   ownerId: string;
   ownerName: string;
   requestStatus: BorrowRequestStatus;
