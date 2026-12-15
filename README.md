@@ -3,6 +3,8 @@
 > **One Book. Many Readers. Endless Possibilities.**  
 > *“Don’t let a good book sit unused. Pass the knowledge forward.”*
 
+Live Demo: https://pustaka-nu.vercel.app/
+
 Pustaka is a responsive, Firebase-backed community library and book exchange web application built for readers, students, educators, and donors across India.
 
 ---
