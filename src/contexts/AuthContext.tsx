@@ -13,7 +13,12 @@ import {
   updateProfile,
   User,
 } from 'firebase/auth';
-import { auth, googleProvider, isFirebaseConfigured } from '../firebase/config';
+import {
+  auth,
+  googleProvider,
+  isFirebaseConfigured,
+  redirectLoopbackIpToLocalhost,
+} from '../firebase/config';
 import { checkIsAdmin, ensureUserProfile, getUserProfile } from '../services/userService';
 import { subscribeUserNotifications } from '../services/notificationService';
 import { NotificationItem, UserProfile } from '../types';
@@ -32,6 +37,8 @@ interface AuthContextValue {
   profile: UserProfile | null;
   isAdmin: boolean;
   authReady: boolean;
+  authRedirectError: unknown;
+  clearAuthRedirectError: () => void;
   unreadNotificationsCount: number;
   notifications: NotificationItem[];
   signInWithGoogle: () => Promise<void>;
@@ -51,9 +58,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
   const [authReady, setAuthReady] = useState(!isFirebaseConfigured);
+  const [authRedirectError, setAuthRedirectError] = useState<unknown>(null);
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [, setAuthRevision] = useState(0);
   const inFlightHydrationRef = useRef<Map<string, Promise<void>>>(new Map());
+
+  const clearAuthRedirectError = useCallback(() => {
+    setAuthRedirectError(null);
+  }, []);
 
   const hydrateUserData = useCallback(async (firebaseUser: User | null) => {
     if (!firebaseUser) {
@@ -124,11 +136,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void getRedirectResult(auth)
       .then((res) => {
         if (res?.user) {
+          setAuthRedirectError(null);
           return hydrateUserData(res.user);
         }
       })
       .catch((err) => {
         console.error('Google redirect sign-in error:', err);
+        setAuthRedirectError(err);
       });
 
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
@@ -160,6 +174,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     if (!isFirebaseConfigured || !auth) {
       throw new Error('Firebase is not configured.');
     }
+    if (redirectLoopbackIpToLocalhost()) {
+      return;
+    }
+    setAuthRedirectError(null);
     try {
       const result = await signInWithPopup(auth, googleProvider);
       await hydrateUserData(result.user);
@@ -258,6 +276,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         profile,
         isAdmin,
         authReady,
+        authRedirectError,
+        clearAuthRedirectError,
         unreadNotificationsCount,
         notifications,
         signInWithGoogle,

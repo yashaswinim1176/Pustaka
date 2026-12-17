@@ -74,6 +74,21 @@ googleProvider.setCustomParameters({ prompt: 'select_account' });
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'npmahadevappa@gmail.com';
 
+const LOOPBACK_IP_HOSTS = new Set(['127.0.0.1', '[::1]', '::1', '0.0.0.0']);
+
+/**
+ * Firebase Auth authorizes `localhost` by default, not raw loopback IPs.
+ * Redirects local IP access to `localhost` so Google Sign-In works seamlessly.
+ */
+export function redirectLoopbackIpToLocalhost(): boolean {
+  if (typeof window === 'undefined') return false;
+  if (!LOOPBACK_IP_HOSTS.has(window.location.hostname)) return false;
+  const target = new URL(window.location.href);
+  target.hostname = 'localhost';
+  window.location.replace(target.toString());
+  return true;
+}
+
 async function testConnection() {
   if (!isFirebaseConfigured || !dbInstance) return;
   try {

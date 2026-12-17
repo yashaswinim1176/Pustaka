@@ -5,7 +5,12 @@ import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
 import { INDIAN_STATES_AND_UTS, POPULAR_CITIES_BY_STATE } from '../utils/indiaLocations';
 import { validateIndianMobile } from '../utils/validation';
-import { auth, isFirebaseConfigured } from '../firebase/config';
+import {
+  auth,
+  firebaseConfig,
+  isFirebaseConfigured,
+  redirectLoopbackIpToLocalhost,
+} from '../firebase/config';
 
 type AuthMode = 'login' | 'register' | 'reset';
 
@@ -28,8 +33,16 @@ function mapFirebaseAuthError(error: unknown): string {
       return 'Another sign-in window is already open. Please finish or close it and try again.';
     case 'auth/popup-blocked':
       return 'Your browser blocked the Google sign-in popup. Redirecting to Google Sign-In...';
-    case 'auth/unauthorized-domain':
-      return 'This domain is not yet authorized in Firebase Authentication (Settings → Authorized domains).';
+    case 'auth/unauthorized-domain': {
+      const currentHost =
+        typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+      const projectId = firebaseConfig.projectId || 'your Firebase project';
+      const loopbackHint =
+        currentHost === '127.0.0.1' || currentHost === '[::1]' || currentHost === '::1'
+          ? ' Open this app via http://localhost instead, or add '
+          : ' Add ';
+      return `The domain "${currentHost}" is not yet authorized in Firebase Authentication.${loopbackHint}"${currentHost}" in Firebase Console (Project: ${projectId} → Authentication → Settings → Authorized domains).`;
+    }
     case 'auth/account-exists-with-different-credential':
       return 'An account already exists with this email using another sign-in method.';
     case 'auth/network-request-failed':
@@ -50,8 +63,15 @@ export function AuthPage() {
     initialMode === 'register' || initialMode === 'reset' ? initialMode : 'login'
   );
 
-  const { user, signInWithGoogle, loginWithEmail, registerWithEmail, requestPasswordReset } =
-    useAuth();
+  const {
+    user,
+    authRedirectError,
+    clearAuthRedirectError,
+    signInWithGoogle,
+    loginWithEmail,
+    registerWithEmail,
+    requestPasswordReset,
+  } = useAuth();
   const { showToast } = useToast();
   const navigate = useNavigate();
 
@@ -67,6 +87,17 @@ export function AuthPage() {
   const [errorMessage, setErrorMessage] = useState('');
   const [infoMessage, setInfoMessage] = useState('');
   const [submitting, setSubmitting] = useState(false);
+
+  useEffect(() => {
+    redirectLoopbackIpToLocalhost();
+  }, []);
+
+  useEffect(() => {
+    if (authRedirectError) {
+      setErrorMessage(mapFirebaseAuthError(authRedirectError));
+      clearAuthRedirectError();
+    }
+  }, [authRedirectError, clearAuthRedirectError]);
 
   useEffect(() => {
     const paramMode = searchParams.get('mode');
