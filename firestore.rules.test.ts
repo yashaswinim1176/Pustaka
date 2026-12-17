@@ -131,7 +131,7 @@ export const DIRTY_DOZEN_TESTS: DirtyDozenCase[] = [
     name: 'Unverified Admin Email Spoof',
     operation: 'get',
     path: '/users/userB',
-    actor: { uid: 'spoofUid', email: 'npmahadevappa@gmail.com', email_verified: false },
+    actor: { uid: 'spoofUid', email: 'yashaswinim1176@gmail.com', email_verified: false },
     expected: 'PERMISSION_DENIED',
     mitigation: 'isBootstrappedAdmin requires isVerified() (email_verified == true)',
   },

@@ -27,4 +27,4 @@
 9. **Borrower Self-Approving Borrow Request** (`UPDATE /borrowRequests/req1` as `borrower`): `{ requestStatus: "Approved", updatedAt: serverTimestamp() }`.
 10. **Terminal State Mutation** (`UPDATE /borrowRequests/returnedReq` as `owner`): Changing `Returned` back to `Active`.
 11. **Resource / ID Poisoning** (`CREATE /books/<200-char-invalid-id>` or `title` with 5000 chars).
-12. **Unverified Admin Email Spoof** (`GET /users/userB` as `email: "npmahadevappa@gmail.com"`, `email_verified: false`).
+12. **Unverified Admin Email Spoof** (`GET /users/userB` as `email: "yashaswinim1176@gmail.com"`, `email_verified: false`).

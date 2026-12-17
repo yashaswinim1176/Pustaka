@@ -63,6 +63,7 @@ if (isFirebaseConfigured) {
     : getFirestore(appInstance);
   authInstance = getAuth(appInstance);
   storageInstance = getStorage(appInstance);
+  storageInstance.maxUploadRetryTime = 8000;
 }
 
 export const app = appInstance as FirebaseApp;
@@ -72,7 +73,7 @@ export const storage = storageInstance as FirebaseStorage;
 export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: 'select_account' });
 
-export const BOOTSTRAPPED_ADMIN_EMAIL = 'npmahadevappa@gmail.com';
+export const BOOTSTRAPPED_ADMIN_EMAIL = 'yashaswinim1176@gmail.com';
 
 const LOOPBACK_IP_HOSTS = new Set(['127.0.0.1', '[::1]', '::1', '0.0.0.0']);
 
