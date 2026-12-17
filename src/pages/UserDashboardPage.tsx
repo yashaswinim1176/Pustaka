@@ -9,6 +9,7 @@ import {
   Phone,
   Plus,
   RefreshCw,
+  Sparkles,
   Trash2,
 } from 'lucide-react';
 import {
@@ -54,6 +55,7 @@ import {
   INDIAN_STATES_AND_UTS,
   POPULAR_CITIES_BY_STATE,
 } from '../utils/indiaLocations';
+import { DEMO_ACCOUNTS } from '../utils/demoBooks';
 import { SUPPORTED_LANGUAGES } from '../utils/i18n';
 import { validateIndianMobile, validateIndianPincode } from '../utils/validation';
 import { useAuth } from '../contexts/AuthContext';
@@ -79,9 +81,11 @@ export function UserDashboardPage() {
     user,
     profile,
     isAdmin,
+    isDemoSession,
     authReady,
     notifications,
     unreadNotificationsCount,
+    loginAsDemo,
     resendVerificationEmail,
     refreshAuthUser,
     refreshProfile,
@@ -397,6 +401,54 @@ export function UserDashboardPage() {
         </div>
       </div>
 
+      {/* Active Demo Account Switcher (Only visible when signed in with a Demo User / Demo Author) */}
+      {isDemoSession && (
+        <div className="mt-6 rounded-[14px] border border-[#D99A63]/40 bg-[#2B1F14]/75 backdrop-blur-md p-5 flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          <div className="flex items-start gap-3">
+            <Sparkles className="h-5 w-5 text-[#D99A63] shrink-0 mt-0.5" aria-hidden="true" />
+            <div>
+              <p className="text-sm font-semibold text-[#F7F4EB]">
+                Demo Mode Active · {displayName} ({user.email})
+              </p>
+              <p className="mt-0.5 text-xs text-[#E8DCC7]/80 leading-relaxed">
+                Switch between Demo Reader and Demo Author Gmail personas below to test sharing a
+                book, requesting to borrow, approving handover, and unlocking overdue borrower phone
+                calls.
+              </p>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+            <select
+              aria-label="Switch active Demo Account"
+              value={user.uid}
+              onChange={(e) => {
+                const targetUid = e.target.value;
+                const picked = DEMO_ACCOUNTS.find((a) => a.uid === targetUid);
+                void loginAsDemo(targetUid).then(() => {
+                  if (picked) {
+                    showToast(`Switched to ${picked.fullName} (${picked.email})`, 'success');
+                  }
+                });
+              }}
+              className="rounded-[10px] border border-[#E8DCC7]/30 bg-[#120E0A]/80 px-3 py-2 text-xs text-[#F7F4EB] focus:border-[#D99A63] focus:outline-none [color-scheme:dark]"
+            >
+              {DEMO_ACCOUNTS.map((acc) => (
+                <option key={acc.uid} value={acc.uid}>
+                  {acc.roleType === 'reader' ? 'Reader' : 'Author'}: {acc.fullName} ({acc.email})
+                </option>
+              ))}
+            </select>
+            <Link
+              to="/explore"
+              className="rounded-[10px] bg-[#D99A63] px-3.5 py-2 text-xs font-semibold text-[#16120D] hover:bg-[#E6AE7B] transition-colors whitespace-nowrap"
+            >
+              Explore India Books
+            </Link>
+          </div>
+        </div>
+      )}
+
       {/* Email Verification Prompt for Email/Password accounts */}
       {!user.emailVerified && (
         <div className="mt-6 rounded-[14px] border border-[#D99A63]/35 bg-[#2B2014]/75 backdrop-blur-md p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
@@ -528,7 +580,7 @@ export function UserDashboardPage() {
                     onClick={handleSeedDemo}
                     className="rounded-[12px] border border-[#E8DCC7]/50 bg-[#16120D]/45 px-5 py-2.5 text-sm font-medium text-[#F7F4EB] hover:bg-[#D99A63] hover:text-[#16120D] hover:border-[#D99A63]"
                   >
-                    Seed 14 Sample Books
+                    Seed 24 Sample Books
                   </button>
                 </div>
               </div>
@@ -596,8 +648,8 @@ export function UserDashboardPage() {
               <div>
                 <p className="text-sm font-semibold text-[#F7F4EB]">Testing & Demo Catalogue</p>
                 <p className="mt-0.5 text-xs text-[#E8DCC7]/75">
-                  Populate 14 sample books tagged clearly as Sample (excluded from real Community
-                  Impact totals), or remove your seeded samples anytime.
+                  Populate 24 India-wide sample books tagged clearly as Sample (excluded from real
+                  Community Impact totals), or remove your seeded samples anytime.
                 </p>
               </div>
               <div className="flex items-center gap-2.5 shrink-0">

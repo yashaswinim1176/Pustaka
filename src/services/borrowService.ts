@@ -15,6 +15,19 @@ import { db } from '../firebase/config';
 import { handleFirestoreError, OperationType } from '../firebase/errorHandler';
 import { Book, BorrowRequest, BorrowRequestType } from '../types';
 import { generateSafeId, sanitizeString, SCHEMA_LIMITS } from '../utils/validation';
+import {
+  approveDemoBorrowRequest,
+  cancelDemoBorrowRequest,
+  confirmDemoBookReturn,
+  confirmDemoBorrowHandover,
+  createDemoBorrowRequest,
+  isDemoId,
+  listDemoBorrowerRequests,
+  listDemoOwnerBorrowRequests,
+  markDemoBorrowOverdue,
+  rejectDemoBorrowRequest,
+  syncDemoBorrowerPhoneToOpenRequests,
+} from '../utils/demoStore';
 import { createNotification } from './notificationService';
 import { incrementCommunityStat } from './statsService';
 
@@ -67,6 +80,14 @@ export async function createBorrowRequest(input: CreateBorrowRequestInput): Prom
   }
   if (input.book.availabilityStatus !== 'Available') {
     throw new Error('This book is currently unavailable.');
+  }
+
+  if (
+    isDemoId(input.book.bookId) ||
+    isDemoId(input.book.ownerId) ||
+    isDemoId(input.borrowerId)
+  ) {
+    return createDemoBorrowRequest(input);
   }
 
   const requestId = generateSafeId(input.requestType === 'donation' ? 'don' : 'brw');
@@ -149,6 +170,9 @@ export async function syncBorrowerPhoneToOpenRequests(
   borrowerId: string,
   mobileNumber: string
 ): Promise<void> {
+  syncDemoBorrowerPhoneToOpenRequests(borrowerId, mobileNumber);
+  if (isDemoId(borrowerId) || !db) return;
+
   const cleanPhone = sanitizeString(mobileNumber, SCHEMA_LIMITS.mobileMax);
   if (!cleanPhone) return;
   try {
@@ -189,6 +213,16 @@ export async function approveBorrowRequest(
   borrowDays: number,
   handoverDetails: string
 ): Promise<void> {
+  if (
+    isDemoId(req.requestId) ||
+    isDemoId(req.bookId) ||
+    isDemoId(req.ownerId) ||
+    isDemoId(req.borrowerId)
+  ) {
+    approveDemoBorrowRequest(req.requestId, actorId, borrowDays, handoverDetails);
+    return;
+  }
+
   const reqRef = doc(db, 'borrowRequests', req.requestId);
   const bookRef = doc(db, 'books', req.bookId);
 
@@ -254,11 +288,24 @@ export async function approveBorrowRequest(
   }
 }
 
+function isDemoBorrowRecord(req: Pick<BorrowRequest, 'requestId' | 'bookId' | 'ownerId' | 'borrowerId'>): boolean {
+  return (
+    isDemoId(req.requestId) ||
+    isDemoId(req.bookId) ||
+    isDemoId(req.ownerId) ||
+    isDemoId(req.borrowerId)
+  );
+}
+
 export async function rejectBorrowRequest(
   req: BorrowRequest,
   actorId: string,
   reason = ''
 ): Promise<void> {
+  if (isDemoBorrowRecord(req)) {
+    rejectDemoBorrowRequest(req.requestId, actorId, reason);
+    return;
+  }
   const path = `borrowRequests/${req.requestId}`;
   try {
     await updateDoc(doc(db, 'borrowRequests', req.requestId), {
@@ -283,6 +330,10 @@ export async function rejectBorrowRequest(
 }
 
 export async function cancelBorrowRequest(req: BorrowRequest, actorId: string): Promise<void> {
+  if (isDemoBorrowRecord(req)) {
+    cancelDemoBorrowRequest(req.requestId, actorId);
+    return;
+  }
   const reqRef = doc(db, 'borrowRequests', req.requestId);
   const bookRef = doc(db, 'books', req.bookId);
 
@@ -327,6 +378,10 @@ export async function cancelBorrowRequest(req: BorrowRequest, actorId: string): 
  * - For 'donation': Request -> Completed, Book -> Donated, increments totalDonationsCompleted.
  */
 export async function confirmBorrowHandover(req: BorrowRequest, actorId: string): Promise<void> {
+  if (isDemoBorrowRecord(req)) {
+    confirmDemoBorrowHandover(req.requestId, actorId);
+    return;
+  }
   const reqRef = doc(db, 'borrowRequests', req.requestId);
   const bookRef = doc(db, 'books', req.bookId);
 
@@ -390,6 +445,10 @@ export async function confirmBorrowHandover(req: BorrowRequest, actorId: string)
  * Atomic return confirmation: Request -> Returned, Book -> Available.
  */
 export async function confirmBookReturn(req: BorrowRequest, actorId: string): Promise<void> {
+  if (isDemoBorrowRecord(req)) {
+    confirmDemoBookReturn(req.requestId, actorId);
+    return;
+  }
   const reqRef = doc(db, 'borrowRequests', req.requestId);
   const bookRef = doc(db, 'books', req.bookId);
 
@@ -424,6 +483,10 @@ export async function confirmBookReturn(req: BorrowRequest, actorId: string): Pr
 }
 
 export async function markBorrowOverdue(req: BorrowRequest, actorId: string): Promise<void> {
+  if (isDemoBorrowRecord(req)) {
+    markDemoBorrowOverdue(req.requestId, actorId);
+    return;
+  }
   const path = `borrowRequests/${req.requestId}`;
   try {
     await updateDoc(doc(db, 'borrowRequests', req.requestId), {
@@ -445,29 +508,47 @@ export async function markBorrowOverdue(req: BorrowRequest, actorId: string): Pr
 }
 
 export async function listBorrowerRequests(borrowerId: string): Promise<BorrowRequest[]> {
-  const path = 'borrowRequests';
-  try {
-    const q = query(collection(db, 'borrowRequests'), where('borrowerId', '==', borrowerId), limit(100));
-    const snap = await getDocs(q);
-    return snap.docs
-      .map((d) => d.data() as BorrowRequest)
-      .sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
+  if (isDemoId(borrowerId)) {
+    return listDemoBorrowerRequests(borrowerId);
   }
+  const demoRequests = listDemoBorrowerRequests(borrowerId);
+  const path = 'borrowRequests';
+  let remote: BorrowRequest[] = [];
+  if (db) {
+    try {
+      const q = query(collection(db, 'borrowRequests'), where('borrowerId', '==', borrowerId), limit(100));
+      const snap = await getDocs(q);
+      remote = snap.docs.map((d) => d.data() as BorrowRequest);
+    } catch (error) {
+      if (demoRequests.length > 0) return demoRequests;
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  }
+  return [...remote, ...demoRequests].sort(
+    (a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0)
+  );
 }
 
 export async function listOwnerBorrowRequests(ownerId: string): Promise<BorrowRequest[]> {
-  const path = 'borrowRequests';
-  try {
-    const q = query(collection(db, 'borrowRequests'), where('ownerId', '==', ownerId), limit(100));
-    const snap = await getDocs(q);
-    return snap.docs
-      .map((d) => d.data() as BorrowRequest)
-      .sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
+  if (isDemoId(ownerId)) {
+    return listDemoOwnerBorrowRequests(ownerId);
   }
+  const demoRequests = listDemoOwnerBorrowRequests(ownerId);
+  const path = 'borrowRequests';
+  let remote: BorrowRequest[] = [];
+  if (db) {
+    try {
+      const q = query(collection(db, 'borrowRequests'), where('ownerId', '==', ownerId), limit(100));
+      const snap = await getDocs(q);
+      remote = snap.docs.map((d) => d.data() as BorrowRequest);
+    } catch (error) {
+      if (demoRequests.length > 0) return demoRequests;
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  }
+  return [...remote, ...demoRequests].sort(
+    (a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0)
+  );
 }
 
 export async function listAllBorrowRequestsForAdmin(): Promise<BorrowRequest[]> {

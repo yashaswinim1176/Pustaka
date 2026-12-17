@@ -22,6 +22,15 @@ import {
   SharingType,
 } from '../types';
 import { DEMO_BOOKS_SEED } from '../utils/demoBooks';
+import {
+  createDemoBookListing,
+  deleteDemoBookListing,
+  getDemoBookById,
+  isDemoId,
+  listDemoBooksByOwner,
+  listPublicDemoBooks,
+  updateDemoBookListing,
+} from '../utils/demoStore';
 import { generateSafeId, sanitizeString, SCHEMA_LIMITS } from '../utils/validation';
 
 export interface CreateBookInput {
@@ -34,6 +43,7 @@ export interface CreateBookInput {
   isbn: string;
   ownerId: string;
   ownerName: string;
+  ownerEmail?: string;
   city: string;
   state: string;
   pincode: string;
@@ -43,6 +53,26 @@ export interface CreateBookInput {
 }
 
 export async function createBookListing(input: CreateBookInput): Promise<string> {
+  if (isDemoId(input.ownerId)) {
+    return createDemoBookListing({
+      title: input.title,
+      author: input.author,
+      description: input.description,
+      category: input.category,
+      condition: input.condition,
+      coverImageUrl: input.coverImageUrl,
+      isbn: input.isbn,
+      ownerId: input.ownerId,
+      ownerName: input.ownerName,
+      ownerEmail: input.ownerEmail,
+      city: input.city,
+      state: input.state,
+      pincode: input.pincode,
+      sharingType: input.sharingType,
+      defaultBorrowDays: input.defaultBorrowDays,
+    });
+  }
+
   const bookId = generateSafeId('book');
   const path = `books/${bookId}`;
   try {
@@ -97,6 +127,10 @@ export interface UpdateBookInput {
 }
 
 export async function updateBookListing(bookId: string, input: UpdateBookInput): Promise<void> {
+  if (isDemoId(bookId)) {
+    updateDemoBookListing(bookId, input);
+    return;
+  }
   const path = `books/${bookId}`;
   try {
     const borrowDays =
@@ -131,6 +165,28 @@ export async function updateBookStatus(
   availabilityStatus: AvailabilityStatus,
   isPublic?: boolean
 ): Promise<void> {
+  if (isDemoId(bookId)) {
+    const existing = getDemoBookById(bookId);
+    if (existing) {
+      updateDemoBookListing(bookId, {
+        title: existing.title,
+        author: existing.author,
+        description: existing.description,
+        category: existing.category,
+        condition: existing.condition,
+        coverImageUrl: existing.coverImageUrl,
+        isbn: existing.isbn,
+        city: existing.city,
+        state: existing.state,
+        pincode: existing.pincode,
+        sharingType: existing.sharingType,
+        availabilityStatus,
+        defaultBorrowDays: existing.defaultBorrowDays,
+        isPublic: isPublic ?? availabilityStatus !== 'Removed',
+      });
+    }
+    return;
+  }
   const path = `books/${bookId}`;
   try {
     await updateDoc(doc(db, 'books', bookId), {
@@ -144,6 +200,10 @@ export async function updateBookStatus(
 }
 
 export async function deleteBookListing(bookId: string): Promise<void> {
+  if (isDemoId(bookId)) {
+    deleteDemoBookListing(bookId);
+    return;
+  }
   const path = `books/${bookId}`;
   try {
     await deleteDoc(doc(db, 'books', bookId));
@@ -153,40 +213,76 @@ export async function deleteBookListing(bookId: string): Promise<void> {
 }
 
 export async function getBookById(bookId: string): Promise<Book | null> {
+  if (isDemoId(bookId)) {
+    return getDemoBookById(bookId);
+  }
   const path = `books/${bookId}`;
   try {
     const snap = await getDoc(doc(db, 'books', bookId));
-    if (!snap.exists()) return null;
-    return snap.data() as Book;
+    if (snap.exists()) {
+      return snap.data() as Book;
+    }
+    return getDemoBookById(bookId);
   } catch (error) {
+    const demoFallback = getDemoBookById(bookId);
+    if (demoFallback) return demoFallback;
     handleFirestoreError(error, OperationType.GET, path);
   }
 }
 
-export async function listPublicBooks(maxItems = 120): Promise<Book[]> {
-  const path = 'books';
-  try {
-    const q = query(collection(db, 'books'), where('isPublic', '==', true), limit(maxItems));
-    const snap = await getDocs(q);
-    return snap.docs
-      .map((d) => d.data() as Book)
-      .sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
+export async function listPublicBooks(maxItems = 150): Promise<Book[]> {
+  let remoteBooks: Book[] = [];
+  if (db) {
+    try {
+      const q = query(collection(db, 'books'), where('isPublic', '==', true), limit(maxItems));
+      const snap = await getDocs(q);
+      remoteBooks = snap.docs.map((d) => d.data() as Book);
+    } catch (error) {
+      // If Firestore is offline or unreachable due to network issues, continue with demo books
+      console.warn('Firestore public book query unavailable, including India demo catalogue:', error);
+    }
   }
+
+  const remoteKeys = new Set(
+    remoteBooks
+      .filter((b) => b.isDemo)
+      .map((b) => `${b.title.trim().toLowerCase()}::${b.city.trim().toLowerCase()}`)
+  );
+  const remoteIds = new Set(remoteBooks.map((b) => b.bookId));
+
+  const demoBooks = listPublicDemoBooks().filter((d) => {
+    if (remoteIds.has(d.bookId)) return false;
+    const key = `${d.title.trim().toLowerCase()}::${d.city.trim().toLowerCase()}`;
+    return !remoteKeys.has(key);
+  });
+
+  return [...remoteBooks, ...demoBooks]
+    .sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0))
+    .slice(0, maxItems);
 }
 
 export async function listBooksByOwner(ownerId: string): Promise<Book[]> {
-  const path = 'books';
-  try {
-    const q = query(collection(db, 'books'), where('ownerId', '==', ownerId), limit(100));
-    const snap = await getDocs(q);
-    return snap.docs
-      .map((d) => d.data() as Book)
-      .sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
+  if (isDemoId(ownerId)) {
+    return listDemoBooksByOwner(ownerId);
   }
+  const path = 'books';
+  let remoteBooks: Book[] = [];
+  if (db) {
+    try {
+      const q = query(collection(db, 'books'), where('ownerId', '==', ownerId), limit(100));
+      const snap = await getDocs(q);
+      remoteBooks = snap.docs.map((d) => d.data() as Book);
+    } catch (error) {
+      const localOwn = listDemoBooksByOwner(ownerId);
+      if (localOwn.length > 0) return localOwn;
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  }
+  const localOwn = listDemoBooksByOwner(ownerId);
+  const remoteIds = new Set(remoteBooks.map((b) => b.bookId));
+  return [...remoteBooks, ...localOwn.filter((b) => !remoteIds.has(b.bookId))].sort(
+    (a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0)
+  );
 }
 
 export async function listAllBooksForAdmin(): Promise<Book[]> {
@@ -208,6 +304,9 @@ export async function listAllBooksForAdmin(): Promise<Book[]> {
  * scoped to the seeder so duplicate clicks are idempotent and easily removable.
  */
 export async function seedDemoBooks(ownerId: string, ownerName: string): Promise<number> {
+  if (isDemoId(ownerId)) {
+    return 0;
+  }
   const path = 'books';
   try {
     const existingSnap = await getDocs(

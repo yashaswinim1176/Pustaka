@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import {
   createUserWithEmailAndPassword,
   getRedirectResult,
@@ -21,6 +21,15 @@ import {
 } from '../firebase/config';
 import { checkIsAdmin, ensureUserProfile, getUserProfile } from '../services/userService';
 import { subscribeUserNotifications } from '../services/notificationService';
+import { DEMO_ACCOUNTS_BY_UID, DEMO_READER_ACCOUNT } from '../utils/demoBooks';
+import {
+  DEMO_STORE_EVENT,
+  getDemoUserProfile,
+  getStoredDemoSessionUid,
+  isDemoId,
+  listDemoNotifications,
+  setStoredDemoSessionUid,
+} from '../utils/demoStore';
 import { NotificationItem, UserProfile } from '../types';
 
 export interface RegisterPayload {
@@ -36,6 +45,7 @@ interface AuthContextValue {
   user: User | null;
   profile: UserProfile | null;
   isAdmin: boolean;
+  isDemoSession: boolean;
   authReady: boolean;
   authRedirectError: unknown;
   clearAuthRedirectError: () => void;
@@ -44,6 +54,7 @@ interface AuthContextValue {
   signInWithGoogle: () => Promise<void>;
   loginWithEmail: (email: string, password: string) => Promise<void>;
   registerWithEmail: (payload: RegisterPayload) => Promise<void>;
+  loginAsDemo: (demoUid?: string) => Promise<void>;
   requestPasswordReset: (email: string) => Promise<void>;
   resendVerificationEmail: () => Promise<void>;
   refreshAuthUser: () => Promise<void>;
@@ -53,13 +64,40 @@ interface AuthContextValue {
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+function createSyntheticDemoUser(uid: string): User | null {
+  const persona = DEMO_ACCOUNTS_BY_UID[uid];
+  if (!persona) return null;
+  const profile = getDemoUserProfile(uid);
+  return {
+    uid: persona.uid,
+    email: persona.email,
+    displayName: profile?.fullName || persona.fullName,
+    photoURL: profile?.profileImage || null,
+    emailVerified: true,
+    isAnonymous: false,
+    providerId: 'demo',
+    phoneNumber: profile?.mobileNumber || persona.mobileNumber,
+    tenantId: null,
+    providerData: [],
+    metadata: {},
+    refreshToken: '',
+    delete: async () => {},
+    getIdToken: async () => `demo-token-${uid}`,
+    getIdTokenResult: async () => ({} as Awaited<ReturnType<User['getIdTokenResult']>>),
+    reload: async () => {},
+    toJSON: () => ({ uid: persona.uid, email: persona.email }),
+  } as unknown as User;
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [isAdmin, setIsAdmin] = useState(false);
-  const [authReady, setAuthReady] = useState(!isFirebaseConfigured);
+  const [isDemoSession, setIsDemoSession] = useState(false);
+  const [authReady, setAuthReady] = useState(false);
   const [authRedirectError, setAuthRedirectError] = useState<unknown>(null);
-  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
+  const [firestoreNotifications, setFirestoreNotifications] = useState<NotificationItem[]>([]);
+  const [demoNotifications, setDemoNotifications] = useState<NotificationItem[]>([]);
   const [, setAuthRevision] = useState(0);
   const inFlightHydrationRef = useRef<Map<string, Promise<void>>>(new Map());
 
@@ -67,13 +105,39 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAuthRedirectError(null);
   }, []);
 
+  const activateDemoState = useCallback((demoUid: string) => {
+    const syntheticUser = createSyntheticDemoUser(demoUid);
+    if (!syntheticUser) return false;
+    setUser(syntheticUser);
+    setProfile(getDemoUserProfile(demoUid));
+    setIsAdmin(false);
+    setIsDemoSession(true);
+    setFirestoreNotifications([]);
+    setDemoNotifications(listDemoNotifications(demoUid));
+    return true;
+  }, []);
+
   const hydrateUserData = useCallback(async (firebaseUser: User | null) => {
     if (!firebaseUser) {
+      const storedDemoUid = getStoredDemoSessionUid();
+      if (storedDemoUid && activateDemoState(storedDemoUid)) {
+        return;
+      }
       setProfile(null);
       setIsAdmin(false);
-      setNotifications([]);
+      setIsDemoSession(false);
+      setFirestoreNotifications([]);
+      setDemoNotifications([]);
       return;
     }
+
+    if (isDemoId(firebaseUser.uid)) {
+      activateDemoState(firebaseUser.uid);
+      return;
+    }
+
+    setStoredDemoSessionUid(null);
+    setIsDemoSession(false);
 
     const existingPromise = inFlightHydrationRef.current.get(firebaseUser.uid);
     if (existingPromise) {
@@ -125,10 +189,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
     inFlightHydrationRef.current.set(firebaseUser.uid, work);
     return work;
-  }, []);
+  }, [activateDemoState]);
 
   useEffect(() => {
     if (!isFirebaseConfigured || !auth) {
+      const storedDemoUid = getStoredDemoSessionUid();
+      if (storedDemoUid) {
+        activateDemoState(storedDemoUid);
+      }
       setAuthReady(true);
       return;
     }
@@ -146,29 +214,56 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       });
 
     const unsubscribe = onAuthStateChanged(auth, async (firebaseUser) => {
-      setUser(firebaseUser);
-      await hydrateUserData(firebaseUser);
+      if (firebaseUser) {
+        setUser(firebaseUser);
+        await hydrateUserData(firebaseUser);
+      } else {
+        const storedDemoUid = getStoredDemoSessionUid();
+        if (storedDemoUid && activateDemoState(storedDemoUid)) {
+          setAuthReady(true);
+          return;
+        }
+        setUser(null);
+        await hydrateUserData(null);
+      }
       setAuthReady(true);
     });
 
     return unsubscribe;
-  }, [hydrateUserData]);
+  }, [hydrateUserData, activateDemoState]);
 
   useEffect(() => {
     if (!authReady || !user?.uid) {
-      setNotifications([]);
+      setFirestoreNotifications([]);
+      setDemoNotifications([]);
       return;
     }
 
-    const unsubscribe = subscribeUserNotifications(
-      user.uid,
-      (items) => setNotifications(items),
-      () => {
-        // Silent listener fallback if unverified user hasn't verified yet
+    setDemoNotifications(listDemoNotifications(user.uid));
+    const handleDemoUpdate = () => {
+      setDemoNotifications(listDemoNotifications(user.uid));
+      if (isDemoId(user.uid)) {
+        setProfile(getDemoUserProfile(user.uid));
       }
-    );
-    return unsubscribe;
-  }, [authReady, user?.uid]);
+    };
+    window.addEventListener(DEMO_STORE_EVENT, handleDemoUpdate);
+
+    let unsubscribeFirestore: () => void = () => {};
+    if (!isDemoSession && !isDemoId(user.uid)) {
+      unsubscribeFirestore = subscribeUserNotifications(
+        user.uid,
+        (items) => setFirestoreNotifications(items),
+        () => {
+          // Silent listener fallback if unverified user or temporary network error
+        }
+      );
+    }
+
+    return () => {
+      window.removeEventListener(DEMO_STORE_EVENT, handleDemoUpdate);
+      unsubscribeFirestore();
+    };
+  }, [authReady, user?.uid, isDemoSession]);
 
   const signInWithGoogle = useCallback(async () => {
     if (!isFirebaseConfigured || !auth) {
@@ -178,6 +273,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       return;
     }
     setAuthRedirectError(null);
+    setStoredDemoSessionUid(null);
     try {
       const result = await signInWithPopup(auth, googleProvider);
       await hydrateUserData(result.user);
@@ -191,11 +287,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     }
   }, [hydrateUserData]);
 
+  const loginAsDemo = useCallback(
+    async (demoUid = DEMO_READER_ACCOUNT.uid) => {
+      if (auth?.currentUser) {
+        try {
+          await signOut(auth);
+        } catch {
+          // Ignore offline sign-out errors during demo fallback
+        }
+      }
+      setAuthRedirectError(null);
+      setStoredDemoSessionUid(demoUid);
+      activateDemoState(demoUid);
+      setAuthReady(true);
+    },
+    [activateDemoState]
+  );
+
   const loginWithEmail = useCallback(
     async (email: string, password: string) => {
       if (!isFirebaseConfigured || !auth) {
         throw new Error('Firebase is not configured.');
       }
+      setStoredDemoSessionUid(null);
       const result = await signInWithEmailAndPassword(auth, email.trim(), password);
       await hydrateUserData(result.user);
     },
@@ -207,6 +321,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!isFirebaseConfigured || !auth) {
         throw new Error('Firebase is not configured.');
       }
+      setStoredDemoSessionUid(null);
       const result = await createUserWithEmailAndPassword(
         auth,
         payload.email.trim(),
@@ -254,18 +369,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, [hydrateUserData]);
 
   const refreshProfile = useCallback(async () => {
+    if (isDemoId(user?.uid)) {
+      const latest = getDemoUserProfile(user!.uid);
+      if (latest) setProfile(latest);
+      return;
+    }
     if (!auth?.currentUser) return;
     const latest = await getUserProfile(auth.currentUser.uid);
     if (latest) setProfile(latest);
-  }, []);
+  }, [user?.uid]);
 
   const logout = useCallback(async () => {
-    if (!auth) return;
-    await signOut(auth);
+    setStoredDemoSessionUid(null);
+    setIsDemoSession(false);
+    if (auth?.currentUser) {
+      await signOut(auth);
+    }
+    setUser(null);
     setProfile(null);
     setIsAdmin(false);
-    setNotifications([]);
+    setFirestoreNotifications([]);
+    setDemoNotifications([]);
   }, []);
+
+  const notifications = useMemo(() => {
+    if (isDemoSession) return demoNotifications;
+    const ids = new Set(firestoreNotifications.map((n) => n.notificationId));
+    return [...firestoreNotifications, ...demoNotifications.filter((n) => !ids.has(n.notificationId))].sort(
+      (a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0)
+    );
+  }, [isDemoSession, firestoreNotifications, demoNotifications]);
 
   const unreadNotificationsCount = notifications.filter((n) => !n.isRead).length;
 
@@ -275,6 +408,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         user,
         profile,
         isAdmin,
+        isDemoSession,
         authReady,
         authRedirectError,
         clearAuthRedirectError,
@@ -283,6 +417,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         signInWithGoogle,
         loginWithEmail,
         registerWithEmail,
+        loginAsDemo,
         requestPasswordReset,
         resendVerificationEmail,
         refreshAuthUser,

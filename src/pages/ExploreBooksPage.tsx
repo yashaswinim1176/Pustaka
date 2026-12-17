@@ -430,7 +430,7 @@ export function ExploreBooksPage() {
           <p className="mt-2 text-sm text-[#E8DCC7]/80 max-w-md mx-auto leading-relaxed">
             {hasActiveFilters
               ? 'Try widening your search, clearing a city filter, or browsing all Indian states.'
-              : 'Share a book from your own shelf, or seed the 14 realistic sample books into Firestore for testing.'}
+              : 'Share a book from your own shelf, or seed sample community books across India into Firestore for testing.'}
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             {hasActiveFilters ? (
@@ -456,7 +456,7 @@ export function ExploreBooksPage() {
                     disabled={seeding}
                     className="rounded-[12px] border border-[#E8DCC7]/50 bg-[#16120D]/45 px-5 py-2.5 text-sm font-medium text-[#F7F4EB] hover:bg-[#D99A63] hover:text-[#16120D] hover:border-[#D99A63] transition-colors disabled:opacity-50"
                   >
-                    {seeding ? 'Seeding Sample Books...' : 'Seed 14 Sample Books'}
+                    {seeding ? 'Seeding Sample Books...' : 'Seed 24 India Sample Books'}
                   </button>
                 ) : (
                   <Link

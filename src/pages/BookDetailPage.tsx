@@ -9,6 +9,8 @@ import { createBookReport } from '../services/reportService';
 import { updateUserProfile } from '../services/userService';
 import { extractFriendlyErrorMessage } from '../firebase/errorHandler';
 import { formatDateIN } from '../utils/indiaLocations';
+import { DEMO_AUTHORS, DEMO_READER_ACCOUNT } from '../utils/demoBooks';
+import { getBookOwnerEmail } from '../utils/demoStore';
 import { validateIndianMobile } from '../utils/validation';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
@@ -18,7 +20,7 @@ import { ConfirmDialog } from '../components/ConfirmDialog';
 export function BookDetailPage() {
   const { bookId } = useParams<{ bookId: string }>();
   const navigate = useNavigate();
-  const { user, profile, refreshProfile } = useAuth();
+  const { user, profile, isDemoSession, loginAsDemo, refreshProfile } = useAuth();
   const { showToast } = useToast();
 
   const [book, setBook] = useState<Book | null>(null);
@@ -130,6 +132,7 @@ export function BookDetailPage() {
   }
 
   const isOwnBook = Boolean(user && book.ownerId === user.uid);
+  const ownerEmail = getBookOwnerEmail(book);
   const isAvailable = book.availabilityStatus === 'Available';
   const canBorrow =
     book.sharingType === 'Borrowing' || book.sharingType === 'Donation or Borrowing';
@@ -139,8 +142,8 @@ export function BookDetailPage() {
 
   const requireVerifiedUser = (): boolean => {
     if (!user) {
-      showToast('Please sign in to submit a request.', 'info');
-      navigate('/auth?mode=login');
+      showToast('Sign in with Google or Demo User Login to submit a request.', 'info');
+      navigate(`/auth?mode=login&redirect=${encodeURIComponent(`/books/${book.bookId}`)}`);
       return false;
     }
     if (!user.emailVerified) {
@@ -326,9 +329,16 @@ export function BookDetailPage() {
             </div>
             <div>
               <dt className="text-xs text-[#E8DCC7]/65">Shared By</dt>
-              <dd className="mt-1 font-medium text-[#F7F4EB] inline-flex items-center gap-1.5">
-                <UserIcon className="h-4 w-4 text-[#A7C9B0]" aria-hidden="true" />
-                {book.ownerName}
+              <dd className="mt-1 font-medium text-[#F7F4EB]">
+                <span className="inline-flex items-center gap-1.5">
+                  <UserIcon className="h-4 w-4 text-[#A7C9B0]" aria-hidden="true" />
+                  {book.ownerName}
+                </span>
+                {ownerEmail && (
+                  <span className="block mt-0.5 text-xs text-[#D99A63] break-all">
+                    {ownerEmail}
+                  </span>
+                )}
               </dd>
             </div>
             <div>
@@ -365,7 +375,27 @@ export function BookDetailPage() {
                     requests from your dashboard.
                   </p>
                 </div>
-                <div className="flex items-center gap-2.5 shrink-0">
+                <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+                  {isDemoSession && isAvailable && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const switchTarget =
+                          book.ownerId === DEMO_READER_ACCOUNT.uid
+                            ? DEMO_AUTHORS[0]
+                            : DEMO_READER_ACCOUNT;
+                        void loginAsDemo(switchTarget.uid).then(() => {
+                          showToast(
+                            `Switched to ${switchTarget.fullName} (${switchTarget.email}) so you can test borrowing.`,
+                            'success'
+                          );
+                        });
+                      }}
+                      className="rounded-[12px] border border-[#D99A63]/55 bg-[#D99A63]/15 px-3.5 py-2.5 text-xs font-medium text-[#F7F4EB] hover:bg-[#D99A63] hover:text-[#16120D] transition-colors whitespace-nowrap"
+                    >
+                      Switch to Demo Reader
+                    </button>
+                  )}
                   <Link
                     to={`/donate?edit=${book.bookId}`}
                     className="rounded-[12px] border border-[#E8DCC7]/50 bg-[#16120D]/45 px-4 py-2.5 text-sm font-medium text-[#F7F4EB] hover:bg-[#D99A63] hover:text-[#16120D] hover:border-[#D99A63] transition-colors whitespace-nowrap"

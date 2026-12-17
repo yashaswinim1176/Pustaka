@@ -14,6 +14,16 @@ import { db } from '../firebase/config';
 import { handleFirestoreError, OperationType } from '../firebase/errorHandler';
 import { Book, ExchangeRequest } from '../types';
 import { generateSafeId, sanitizeString, SCHEMA_LIMITS } from '../utils/validation';
+import {
+  acceptDemoExchangeRequest,
+  cancelDemoExchangeRequest,
+  completeDemoExchangeRequest,
+  createDemoExchangeRequest,
+  isDemoId,
+  listDemoIncomingExchanges,
+  listDemoOutgoingExchanges,
+  rejectDemoExchangeRequest,
+} from '../utils/demoStore';
 import { createNotification } from './notificationService';
 import { incrementCommunityStat } from './statsService';
 
@@ -40,6 +50,15 @@ export async function createExchangeRequest(input: CreateExchangeInput): Promise
     input.offeredBook.availabilityStatus !== 'Available'
   ) {
     throw new Error('Both books must be currently available to propose an exchange.');
+  }
+
+  if (
+    isDemoId(input.requestedBook.bookId) ||
+    isDemoId(input.offeredBook.bookId) ||
+    isDemoId(input.requesterId) ||
+    isDemoId(input.requestedBook.ownerId)
+  ) {
+    return createDemoExchangeRequest(input);
   }
 
   const exchangeId = generateSafeId('exc');
@@ -79,11 +98,30 @@ export async function createExchangeRequest(input: CreateExchangeInput): Promise
   }
 }
 
+function isDemoExchangeRecord(
+  ex: Pick<
+    ExchangeRequest,
+    'exchangeId' | 'requestedBookId' | 'offeredBookId' | 'requesterId' | 'ownerId'
+  >
+): boolean {
+  return (
+    isDemoId(ex.exchangeId) ||
+    isDemoId(ex.requestedBookId) ||
+    isDemoId(ex.offeredBookId) ||
+    isDemoId(ex.requesterId) ||
+    isDemoId(ex.ownerId)
+  );
+}
+
 export async function acceptExchangeRequest(
   exchange: ExchangeRequest,
   actorId: string,
   handoverDetails: string
 ): Promise<void> {
+  if (isDemoExchangeRecord(exchange)) {
+    acceptDemoExchangeRequest(exchange.exchangeId, actorId, handoverDetails);
+    return;
+  }
   const exRef = doc(db, 'exchangeRequests', exchange.exchangeId);
   const requestedBookRef = doc(db, 'books', exchange.requestedBookId);
 
@@ -131,6 +169,10 @@ export async function rejectExchangeRequest(
   actorId: string,
   reason = ''
 ): Promise<void> {
+  if (isDemoExchangeRecord(exchange)) {
+    rejectDemoExchangeRequest(exchange.exchangeId, actorId, reason);
+    return;
+  }
   const path = `exchangeRequests/${exchange.exchangeId}`;
   try {
     await updateDoc(doc(db, 'exchangeRequests', exchange.exchangeId), {
@@ -158,6 +200,10 @@ export async function cancelExchangeRequest(
   exchange: ExchangeRequest,
   actorId: string
 ): Promise<void> {
+  if (isDemoExchangeRecord(exchange)) {
+    cancelDemoExchangeRequest(exchange.exchangeId, actorId);
+    return;
+  }
   const exRef = doc(db, 'exchangeRequests', exchange.exchangeId);
   try {
     if (exchange.status === 'Accepted' && actorId === exchange.ownerId) {
@@ -196,6 +242,10 @@ export async function completeExchangeRequest(
   exchange: ExchangeRequest,
   actorId: string
 ): Promise<void> {
+  if (isDemoExchangeRecord(exchange)) {
+    completeDemoExchangeRequest(exchange.exchangeId, actorId);
+    return;
+  }
   const exRef = doc(db, 'exchangeRequests', exchange.exchangeId);
   const ownedBookId =
     actorId === exchange.ownerId ? exchange.requestedBookId : exchange.offeredBookId;
@@ -232,33 +282,51 @@ export async function completeExchangeRequest(
 }
 
 export async function listOutgoingExchanges(requesterId: string): Promise<ExchangeRequest[]> {
-  const path = 'exchangeRequests';
-  try {
-    const q = query(
-      collection(db, 'exchangeRequests'),
-      where('requesterId', '==', requesterId),
-      limit(100)
-    );
-    const snap = await getDocs(q);
-    return snap.docs
-      .map((d) => d.data() as ExchangeRequest)
-      .sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
+  if (isDemoId(requesterId)) {
+    return listDemoOutgoingExchanges(requesterId);
   }
+  const demoExchanges = listDemoOutgoingExchanges(requesterId);
+  const path = 'exchangeRequests';
+  let remote: ExchangeRequest[] = [];
+  if (db) {
+    try {
+      const q = query(
+        collection(db, 'exchangeRequests'),
+        where('requesterId', '==', requesterId),
+        limit(100)
+      );
+      const snap = await getDocs(q);
+      remote = snap.docs.map((d) => d.data() as ExchangeRequest);
+    } catch (error) {
+      if (demoExchanges.length > 0) return demoExchanges;
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  }
+  return [...remote, ...demoExchanges].sort(
+    (a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0)
+  );
 }
 
 export async function listIncomingExchanges(ownerId: string): Promise<ExchangeRequest[]> {
-  const path = 'exchangeRequests';
-  try {
-    const q = query(collection(db, 'exchangeRequests'), where('ownerId', '==', ownerId), limit(100));
-    const snap = await getDocs(q);
-    return snap.docs
-      .map((d) => d.data() as ExchangeRequest)
-      .sort((a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0));
-  } catch (error) {
-    handleFirestoreError(error, OperationType.LIST, path);
+  if (isDemoId(ownerId)) {
+    return listDemoIncomingExchanges(ownerId);
   }
+  const demoExchanges = listDemoIncomingExchanges(ownerId);
+  const path = 'exchangeRequests';
+  let remote: ExchangeRequest[] = [];
+  if (db) {
+    try {
+      const q = query(collection(db, 'exchangeRequests'), where('ownerId', '==', ownerId), limit(100));
+      const snap = await getDocs(q);
+      remote = snap.docs.map((d) => d.data() as ExchangeRequest);
+    } catch (error) {
+      if (demoExchanges.length > 0) return demoExchanges;
+      handleFirestoreError(error, OperationType.LIST, path);
+    }
+  }
+  return [...remote, ...demoExchanges].sort(
+    (a, b) => (b.createdAt?.toMillis() ?? 0) - (a.createdAt?.toMillis() ?? 0)
+  );
 }
 
 export async function listAllExchangesForAdmin(): Promise<ExchangeRequest[]> {

@@ -89,6 +89,7 @@ export interface Book {
   isbn: string;
   ownerId: string;
   ownerName: string;
+  ownerEmail?: string;
   city: string;
   state: string;
   pincode: string;

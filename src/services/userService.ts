@@ -15,9 +15,17 @@ import { BOOTSTRAPPED_ADMIN_EMAIL, db } from '../firebase/config';
 import { handleFirestoreError, OperationType } from '../firebase/errorHandler';
 import { ContactPreference, SupportedLanguage, UserProfile } from '../types';
 import { sanitizeString, SCHEMA_LIMITS } from '../utils/validation';
+import {
+  getDemoUserProfile,
+  isDemoId,
+  updateDemoUserProfile,
+} from '../utils/demoStore';
 import { incrementCommunityStat } from './statsService';
 
 export async function getUserProfile(uid: string): Promise<UserProfile | null> {
+  if (isDemoId(uid)) {
+    return getDemoUserProfile(uid);
+  }
   const path = `users/${uid}`;
   try {
     const snap = await getDoc(doc(db, 'users', uid));
@@ -29,6 +37,7 @@ export async function getUserProfile(uid: string): Promise<UserProfile | null> {
 }
 
 export async function checkIsAdmin(uid: string, email: string | null, emailVerified: boolean): Promise<boolean> {
+  if (isDemoId(uid)) return false;
   if (!emailVerified) return false;
   if (email && email.toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()) {
     return true;
@@ -107,6 +116,10 @@ export interface UpdateUserProfileInput {
 }
 
 export async function updateUserProfile(uid: string, input: UpdateUserProfileInput): Promise<void> {
+  if (isDemoId(uid)) {
+    updateDemoUserProfile(uid, input);
+    return;
+  }
   const path = `users/${uid}`;
   try {
     await updateDoc(doc(db, 'users', uid), {

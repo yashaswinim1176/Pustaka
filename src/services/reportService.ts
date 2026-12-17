@@ -12,6 +12,7 @@ import { db } from '../firebase/config';
 import { handleFirestoreError, OperationType } from '../firebase/errorHandler';
 import { BookReport, ReportStatus } from '../types';
 import { generateSafeId, sanitizeString, SCHEMA_LIMITS } from '../utils/validation';
+import { createDemoBookReport, isDemoId } from '../utils/demoStore';
 
 export interface CreateReportInput {
   reportedBy: string;
@@ -25,6 +26,16 @@ export async function createBookReport(input: CreateReportInput): Promise<string
   const cleanedReason = sanitizeString(input.reason, SCHEMA_LIMITS.reportReasonMax);
   if (cleanedReason.length < SCHEMA_LIMITS.reportReasonMin) {
     throw new Error('Please provide a brief reason (at least 5 characters).');
+  }
+
+  if (isDemoId(input.reportedBy) || isDemoId(input.bookId)) {
+    return createDemoBookReport({
+      reportedBy: input.reportedBy,
+      reporterName: input.reporterName,
+      bookId: input.bookId,
+      bookTitle: input.bookTitle,
+      reason: cleanedReason,
+    });
   }
 
   const reportId = generateSafeId('rep');

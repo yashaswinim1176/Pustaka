@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Image as ImageIcon, Upload } from 'lucide-react';
+import { ArrowLeft, Image as ImageIcon, Mail, Sparkles, Upload } from 'lucide-react';
 import { BookCategory, BookCondition, SharingType } from '../types';
 import {
   createBookListing,
@@ -16,7 +16,12 @@ import {
   POPULAR_CITIES_BY_STATE,
   SHARING_TYPES,
 } from '../utils/indiaLocations';
-import { EDITORIAL_IMAGES } from '../utils/demoBooks';
+import {
+  DEMO_AUTHORS,
+  DEMO_SHARE_BOOK_PRESETS,
+  EDITORIAL_IMAGES,
+} from '../utils/demoBooks';
+import { isDemoId } from '../utils/demoStore';
 import { validateIndianPincode } from '../utils/validation';
 import { useAuth } from '../contexts/AuthContext';
 import { useToast } from '../contexts/ToastContext';
@@ -33,8 +38,11 @@ export function DonateBookPage() {
   const [searchParams] = useSearchParams();
   const editBookId = searchParams.get('edit');
   const navigate = useNavigate();
-  const { user, profile, authReady } = useAuth();
+  const { user, profile, authReady, loginAsDemo } = useAuth();
   const { showToast } = useToast();
+
+  const [shareOwnerMode, setShareOwnerMode] = useState<'self' | 'demo_author'>('self');
+  const [selectedDemoAuthorUid, setSelectedDemoAuthorUid] = useState(DEMO_AUTHORS[0].uid);
 
   const [title, setTitle] = useState('');
   const [author, setAuthor] = useState('');
@@ -194,6 +202,18 @@ export function DonateBookPage() {
         showToast('Book listing updated successfully.', 'success');
         navigate(`/books/${editBookId}`);
       } else {
+        const chosenDemoAuthor =
+          shareOwnerMode === 'demo_author'
+            ? DEMO_AUTHORS.find((a) => a.uid === selectedDemoAuthorUid) || DEMO_AUTHORS[0]
+            : null;
+        const ownerId = chosenDemoAuthor ? chosenDemoAuthor.uid : user.uid;
+        const ownerName = chosenDemoAuthor
+          ? chosenDemoAuthor.fullName
+          : profile?.fullName || user.displayName || 'Community Reader';
+        const ownerEmail = chosenDemoAuthor
+          ? chosenDemoAuthor.email
+          : user.email || undefined;
+
         const newBookId = await createBookListing({
           title,
           author,
@@ -202,16 +222,22 @@ export function DonateBookPage() {
           condition,
           coverImageUrl,
           isbn,
-          ownerId: user.uid,
-          ownerName: profile?.fullName || user.displayName || 'Community Reader',
+          ownerId,
+          ownerName,
+          ownerEmail,
           city,
           state: stateName,
           pincode,
           sharingType,
           defaultBorrowDays,
-          isDemo: false,
+          isDemo: Boolean(chosenDemoAuthor || isDemoId(user.uid)),
         });
-        showToast('Your book is now live in the Pustaka library!', 'success');
+        showToast(
+          chosenDemoAuthor
+            ? `Listed under Demo Author ${chosenDemoAuthor.email}! You can now borrow or explore it.`
+            : 'Your book is now live in the Pustaka library!',
+          'success'
+        );
         navigate(`/books/${newBookId}`);
       }
     } catch (err) {
@@ -230,6 +256,21 @@ export function DonateBookPage() {
   }
 
   if (!user) {
+    const selectedDemoAuthor =
+      DEMO_AUTHORS.find((a) => a.uid === selectedDemoAuthorUid) || DEMO_AUTHORS[0];
+
+    const handleContinueDemoAuthor = async () => {
+      await loginAsDemo(selectedDemoAuthor.uid);
+      setShareOwnerMode('self');
+      setStateName(selectedDemoAuthor.state);
+      setCity(selectedDemoAuthor.city);
+      setPincode(selectedDemoAuthor.pincode);
+      showToast(
+        `Signed in as Demo Author ${selectedDemoAuthor.fullName} (${selectedDemoAuthor.email})`,
+        'success'
+      );
+    };
+
     return (
       <section className="mx-auto max-w-4xl px-4 sm:px-6 py-16">
         <div className="rounded-[18px] border border-[#E8DCC7]/22 bg-[#16120D]/68 backdrop-blur-md p-8 sm:p-12 text-center shadow-2xl shadow-black/35">
@@ -237,22 +278,55 @@ export function DonateBookPage() {
             Share a Book with Your Community
           </h1>
           <p className="mt-3 text-sm sm:text-base text-[#E8DCC7]/80 max-w-md mx-auto leading-relaxed">
-            Sign in or create a free Pustaka account to donate, lend, or exchange books with
-            readers across India.
+            Sign in with Google or email to donate, lend, or exchange books in real time—or pick a
+            Demo Author Gmail below for instant testing.
           </p>
           <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
             <Link
-              to="/auth?mode=register"
+              to="/auth?mode=register&redirect=/donate"
               className="rounded-[12px] bg-[#D99A63] border border-[#F7F4EB]/25 px-6 py-3 text-sm font-semibold text-[#16120D] hover:bg-[#E6AE7B]"
             >
               Get Started Free
             </Link>
             <Link
-              to="/auth?mode=login"
+              to="/auth?mode=login&redirect=/donate"
               className="rounded-[12px] border border-[#E8DCC7]/55 bg-[#16120D]/45 px-6 py-3 text-sm font-medium text-[#F7F4EB] hover:bg-[#D99A63] hover:text-[#16120D] hover:border-[#D99A63]"
             >
-              Sign In
+              Sign In (Google / Demo)
             </Link>
+          </div>
+
+          {/* Demo Author Gmail Quick-Start */}
+          <div className="mt-8 pt-6 border-t border-[#E8DCC7]/18 text-left max-w-xl mx-auto">
+            <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#D99A63]">
+              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+              Share Using a Demo Author Gmail
+            </p>
+            <p className="mt-1 text-xs text-[#E8DCC7]/75 leading-relaxed">
+              Pick any preloaded Indian Demo Author Gmail to list a book right away, then sign in
+              with Demo User Login (or Google) to test borrowing it.
+            </p>
+            <div className="mt-3 flex flex-col sm:flex-row gap-2.5">
+              <select
+                aria-label="Select a Demo Author Gmail"
+                value={selectedDemoAuthorUid}
+                onChange={(e) => setSelectedDemoAuthorUid(e.target.value)}
+                className="flex-1 min-w-0 rounded-[12px] border border-[#E8DCC7]/22 bg-[#120E0A]/80 px-3.5 py-2.5 text-xs text-[#F7F4EB] focus:border-[#D99A63] focus:outline-none [color-scheme:dark]"
+              >
+                {DEMO_AUTHORS.map((a) => (
+                  <option key={a.uid} value={a.uid}>
+                    {a.fullName} — {a.email} ({a.city}, {a.state})
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => void handleContinueDemoAuthor()}
+                className="rounded-[12px] bg-[#D99A63] border border-[#F7F4EB]/25 px-5 py-2.5 text-xs font-semibold text-[#16120D] hover:bg-[#E6AE7B] transition-colors whitespace-nowrap shrink-0"
+              >
+                Continue as Demo Author
+              </button>
+            </div>
           </div>
         </div>
       </section>
@@ -297,6 +371,126 @@ export function DonateBookPage() {
               className="rounded-[12px] border border-[#F29B92]/40 bg-[#4A1C18]/75 px-4 py-3 text-sm text-[#FDE8E6]"
             >
               {formError}
+            </div>
+          )}
+
+          {!editBookId && (
+            <div className="rounded-[14px] border border-[#E8DCC7]/20 bg-[#120E0A]/60 p-4 space-y-3">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div>
+                  <p className="inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-[#D99A63]">
+                    <Mail className="h-3.5 w-3.5" aria-hidden="true" />
+                    Author Account & Demo Gmail Attribution
+                  </p>
+                  <p className="mt-0.5 text-xs text-[#E8DCC7]/75">
+                    List under your own signed-in account (real database), or publish under a Demo
+                    Author Gmail so you can immediately borrow it as a reader.
+                  </p>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setShareOwnerMode('self')}
+                  className={`rounded-[10px] border px-3.5 py-2.5 text-left text-xs transition-colors ${
+                    shareOwnerMode === 'self'
+                      ? 'border-[#D99A63] bg-[#D99A63]/18 text-[#F7F4EB]'
+                      : 'border-[#E8DCC7]/20 text-[#E8DCC7]/75 hover:text-[#F7F4EB] hover:bg-white/5'
+                  }`}
+                >
+                  <p className="font-semibold text-[#F7F4EB] truncate">
+                    {profile?.fullName || user.displayName || 'Your Account'}
+                  </p>
+                  <p className="text-[11px] text-[#E8DCC7]/75 truncate">
+                    {user.email}
+                    {isDemoId(user.uid) ? ' · Active Demo' : ' · Real Firestore'}
+                  </p>
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShareOwnerMode('demo_author');
+                    const picked =
+                      DEMO_AUTHORS.find((a) => a.uid === selectedDemoAuthorUid) || DEMO_AUTHORS[0];
+                    if (!city.trim()) setCity(picked.city);
+                    if (!pincode.trim()) setPincode(picked.pincode);
+                    setStateName(picked.state);
+                  }}
+                  className={`rounded-[10px] border px-3.5 py-2.5 text-left text-xs transition-colors ${
+                    shareOwnerMode === 'demo_author'
+                      ? 'border-[#D99A63] bg-[#D99A63]/18 text-[#F7F4EB]'
+                      : 'border-[#E8DCC7]/20 text-[#E8DCC7]/75 hover:text-[#F7F4EB] hover:bg-white/5'
+                  }`}
+                >
+                  <p className="font-semibold text-[#F7F4EB]">Demo Author (Gmail)</p>
+                  <p className="text-[11px] text-[#E8DCC7]/75 truncate">
+                    List as another Indian demo author so you can borrow it
+                  </p>
+                </button>
+              </div>
+
+              {shareOwnerMode === 'demo_author' && (
+                <div className="pt-1 space-y-2.5">
+                  <div>
+                    <label
+                      htmlFor="demo-author-select"
+                      className="block text-xs font-medium text-[#E8DCC7]/85 mb-1"
+                    >
+                      Select Demo Author Gmail
+                    </label>
+                    <select
+                      id="demo-author-select"
+                      value={selectedDemoAuthorUid}
+                      onChange={(e) => {
+                        const nextUid = e.target.value;
+                        setSelectedDemoAuthorUid(nextUid);
+                        const picked = DEMO_AUTHORS.find((a) => a.uid === nextUid);
+                        if (picked) {
+                          setStateName(picked.state);
+                          setCity(picked.city);
+                          setPincode(picked.pincode);
+                        }
+                      }}
+                      className="w-full rounded-[10px] border border-[#E8DCC7]/22 bg-[#16120D]/80 px-3 py-2 text-xs text-[#F7F4EB] focus:border-[#D99A63] focus:outline-none [color-scheme:dark]"
+                    >
+                      {DEMO_AUTHORS.map((a) => (
+                        <option key={a.uid} value={a.uid}>
+                          {a.fullName} — {a.email} ({a.city}, {a.state})
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className="text-[11px] text-[#E8DCC7]/70">Quick fill book:</span>
+                    {DEMO_SHARE_BOOK_PRESETS.map((preset) => (
+                      <button
+                        key={preset.title}
+                        type="button"
+                        onClick={() => {
+                          setTitle(preset.title);
+                          setAuthor(preset.author);
+                          setIsbn(preset.isbn);
+                          setCategory(preset.category);
+                          setCondition(preset.condition);
+                          setSharingType(preset.sharingType);
+                          setDefaultBorrowDays(preset.borrowDays);
+                          setDescription(preset.description);
+                          setCity(preset.city);
+                          setStateName(preset.state);
+                          setPincode(preset.pincode);
+                          setCoverImageUrl(preset.coverImageUrl);
+                        }}
+                        className="rounded-[8px] border border-[#D99A63]/40 bg-[#D99A63]/10 px-2.5 py-1 text-[11px] font-medium text-[#F7F4EB] hover:bg-[#D99A63] hover:text-[#16120D] transition-colors"
+                      >
+                        {preset.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           )}
 

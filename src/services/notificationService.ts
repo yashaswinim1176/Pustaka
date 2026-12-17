@@ -14,6 +14,11 @@ import { db } from '../firebase/config';
 import { handleFirestoreError, OperationType } from '../firebase/errorHandler';
 import { NotificationItem, NotificationType } from '../types';
 import { generateSafeId, sanitizeString } from '../utils/validation';
+import {
+  deleteDemoNotification,
+  isDemoId,
+  markDemoNotificationRead,
+} from '../utils/demoStore';
 
 export interface CreateNotificationInput {
   userId: string;
@@ -72,6 +77,10 @@ export function subscribeUserNotifications(
 }
 
 export async function markNotificationRead(notificationId: string): Promise<void> {
+  if (isDemoId(notificationId)) {
+    markDemoNotificationRead(notificationId);
+    return;
+  }
   const path = `notifications/${notificationId}`;
   try {
     await updateDoc(doc(db, 'notifications', notificationId), {
@@ -83,6 +92,10 @@ export async function markNotificationRead(notificationId: string): Promise<void
 }
 
 export async function deleteNotification(notificationId: string): Promise<void> {
+  if (isDemoId(notificationId)) {
+    deleteDemoNotification(notificationId);
+    return;
+  }
   const path = `notifications/${notificationId}`;
   try {
     await deleteDoc(doc(db, 'notifications', notificationId));
